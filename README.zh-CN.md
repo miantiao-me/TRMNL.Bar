@@ -4,7 +4,9 @@
 
 [English](README.md)
 
-![TRMNL 看板显示服务端生成的画面](docs/screenshot.png)
+|                                                                                                                     看板                                                                                                                     |                                                                                                                    大号小组件                                                                                                                    |
+| :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/overview-dark.webp" /><source media="(prefers-color-scheme: light)" srcset="docs/overview-light.webp" /><img alt="TRMNL 看板" src="docs/overview-light.webp" /></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/widget-dark.webp" /><source media="(prefers-color-scheme: light)" srcset="docs/widget-light.webp" /><img alt="TRMNL 大号桌面小组件" src="docs/widget-light.webp" /></picture> |
 
 ## 安装
 

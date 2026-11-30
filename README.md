@@ -4,7 +4,9 @@ Show TRMNL screens in [Metrix.Bar](https://metrix.bar/). Connect a virtual devic
 
 [简体中文](README.zh-CN.md)
 
-![TRMNL dashboard showing a server-rendered screen](docs/screenshot.png)
+|                                                                                                                     Panel                                                                                                                     |                                                                                                                     Widget (Large)                                                                                                                     |
+| :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/overview-dark.webp" /><source media="(prefers-color-scheme: light)" srcset="docs/overview-light.webp" /><img alt="TRMNL panel" src="docs/overview-light.webp" /></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/widget-dark.webp" /><source media="(prefers-color-scheme: light)" srcset="docs/widget-light.webp" /><img alt="TRMNL large desktop widget" src="docs/widget-light.webp" /></picture> |
 
 ## Install
 

@@ -4,6 +4,8 @@
 
 Use English for the default README, release notes, project metadata, source comments, test names, and developer-facing output. Keep `README.zh-CN.md` and the Simplified Chinese dashboard translations available. Use English as the dashboard fallback.
 
+For README preview screenshots in `docs/`, prioritize supported visible UI surfaces (panel, notch, large widget, and other visible UI such as `tray.content`), ordered by rendered area (`width × height`) descending. Render 2x lossless WebP images from isolated mock fixtures using `<picture>` light/dark sources for theme-aware surfaces and a single dark image for `notch`.
+
 ## Project Goals and Status
 
 See [DESIGN.md](DESIGN.md) for dashboard behavior and the device and mirror modes.
