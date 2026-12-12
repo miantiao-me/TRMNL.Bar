@@ -19,6 +19,8 @@ const english = {
     shareFrame: "Share current frame…",
   },
   status: {
+    connected: "Connected",
+    mirror: "Mirroring",
     loading: "Connecting…",
     unconfigured: "Enter a device token",
     empty: "No screen yet",
@@ -43,6 +45,7 @@ const english = {
     failed: "Unable to send diagnostics",
     unavailable: "Pair the device to send diagnostics",
   },
+  frameHint: "Open the TRMNL menu for connection and pairing details.",
   firmware: "No firmware update needed",
   allowImageOrigin: (origin: string) => `Allow image access from ${origin}`,
   deviceId: (id: string) => `Device ID ${id}`,
@@ -69,6 +72,8 @@ const simplifiedChinese: Messages = {
     shareFrame: "系统分享当前画面…",
   },
   status: {
+    connected: "已连接",
+    mirror: "镜像中",
     loading: "正在连接…",
     unconfigured: "请填写设备令牌",
     empty: "暂无画面",
@@ -93,6 +98,7 @@ const simplifiedChinese: Messages = {
     failed: "诊断发送失败",
     unavailable: "配对后才能发送诊断",
   },
+  frameHint: "在 TRMNL 菜单中查看连接和配对信息。",
   firmware: "无需更新固件",
   allowImageOrigin: (origin) => `请授权图片来源 ${origin}`,
   deviceId: (id) => `设备 ID ${id}`,

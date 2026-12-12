@@ -69,6 +69,65 @@ function actions(
   ];
 }
 
+const appearance = (
+  globalThis as {
+    matchMedia?: (query: string) => {
+      matches: boolean;
+      addEventListener?: (event: "change", callback: () => void) => void;
+    };
+  }
+).matchMedia?.("(prefers-color-scheme: dark)");
+appearance?.addEventListener?.("change", () => $metrix.invalidate());
+
+function waitingPanel(title: string, hint: string) {
+  const dark = appearance?.matches;
+  const ink = dark ? "#f7f5f0" : "#24231f";
+  const accent = dark ? "#ff965b" : "#ac420e";
+  return {
+    type: "Column",
+    props: { fill: true, center: true, background: dark ? "#191917" : "#f7f5f0", padding: 24 },
+    children: [
+      {
+        type: "Column",
+        props: { tw: "w-full max-w-[448px] gap-4" },
+        children: [
+          {
+            type: "Row",
+            props: { tw: "items-center gap-2" },
+            children: [
+              { type: "Box", props: { width: 9, height: 9, background: accent } },
+              {
+                type: "Text",
+                props: {
+                  text: "TRMNL",
+                  letterSpacing: 2,
+                  fontSize: 15,
+                  fontWeight: 600,
+                  textColor: ink,
+                },
+              },
+            ],
+          },
+          { type: "Box", props: { height: 1, fillWidth: true, background: ink } },
+          {
+            type: "Text",
+            props: { text: title, tw: "text-[26px] font-medium", textColor: ink, wrap: true },
+          },
+          {
+            type: "Text",
+            props: {
+              text: hint,
+              textColor: dark ? "#c2bfb6" : "#5a584e",
+              fontSize: 14,
+              wrap: true,
+            },
+          },
+        ],
+      },
+    ],
+  };
+}
+
 export function renderDevice(device: Device, options: RenderDeviceOptions = {}) {
   const { trayIcon, platform, language, openMode, isFullScreen } = options;
   const icon = typeof trayIcon === "string" ? trayIcon.trim() : "";
@@ -88,19 +147,23 @@ export function renderDevice(device: Device, options: RenderDeviceOptions = {}) 
     menu.push({ separator: true }, ...details.map((label) => ({ label, disabled: true as const })));
   }
 
-  // Full-bleed e-ink System Widget: solid paper background with padding: 0 promotes edge-to-edge.
-  const widget = image
-    ? {
-        type: "Box",
-        props: { background: "#ffffff", padding: 0, fill: true },
-        children: [{ type: "Image", props: { src: image.src, fit: "contain", fill: true } }],
-      }
-    : { type: "Spacer" };
+  // Widget images in 0.4.7 accept explicit dimensions only. Windows swaps the two compact families.
+  const widget = (w: number) => {
+    if (!image) return { type: "Spacer" };
+    const size = { width: w, height: Math.round((w * height) / width) };
+    return {
+      type: "Box",
+      props: { background: "#ffffff", padding: 0, ...size },
+      children: [{ type: "Image", props: { src: image.src, ...size } }],
+    };
+  };
+  const windows = platform === "windows";
 
   const deskMode = isFullScreen ?? openMode === "fullscreen";
+  const fitWindow = deskMode || openMode === "window";
   const panelChildren = image
     ? [
-        deskMode
+        fitWindow
           ? {
               type: "Image",
               props: {
@@ -124,11 +187,39 @@ export function renderDevice(device: Device, options: RenderDeviceOptions = {}) 
               },
             },
       ]
-    : [];
+    : [
+        waitingPanel(
+          device.phase === "error" ? messages.errors.image : message || messages.status.empty,
+          messages.frameHint,
+        ),
+      ];
 
+  function notchButton(name: string, label: string, onClick: () => unknown, disabled = false) {
+    return {
+      type: "ButtonBase",
+      props: {
+        label,
+        tooltip: label,
+        ...(!disabled && { onClick }),
+        disabled,
+        width: 32,
+        height: 32,
+        radius: 8,
+        center: true,
+        tw: disabled
+          ? "bg-[#ffffff1a]"
+          : "cursor-pointer bg-[#ffffff1a] hover:bg-[#ffffff30] active:bg-[#ffffff40] focus-visible:bg-[#ffffff40]",
+      },
+      children: [{ type: "Icon", props: { name, width: 16, height: 16, textColor: "#ffffff" } }],
+    };
+  }
   const notchExpanded = {
-    type: "Row",
-    props: { tw: "items-center gap-3 px-4 py-3" },
+    type: "Themed",
+    props: {
+      theme: "vantablack",
+      background: "transparent",
+      tw: "flex-row items-center gap-3 px-4 py-3",
+    },
     children: [
       image
         ? {
@@ -138,7 +229,7 @@ export function renderDevice(device: Device, options: RenderDeviceOptions = {}) 
               width: 80,
               height: 48,
               radius: 6,
-              fit: "cover",
+              fit: "contain",
             },
           }
         : {
@@ -156,22 +247,22 @@ export function renderDevice(device: Device, options: RenderDeviceOptions = {}) 
           {
             type: "Text",
             props: {
-              text: message || (device.mode === "mirror" ? "Mirror" : "Connected"),
+              text:
+                message ||
+                (device.mode === "mirror" ? messages.status.mirror : messages.status.connected),
               tw: "text-[11px] text-[#ffffff99] truncate",
             },
           },
         ],
       },
-      {
-        type: "Button",
-        props: {
-          text: messages.actions.refresh,
-          disabled: device.disconnected,
-          onClick: () => device.refresh(),
-        },
-      },
+      notchButton(
+        "ri:refresh-line",
+        messages.actions.refresh,
+        () => device.refresh(),
+        device.disconnected,
+      ),
       ...(options.onOpenPanel
-        ? [{ type: "Button", props: { text: messages.actions.open, onClick: options.onOpenPanel } }]
+        ? [notchButton("ri:window-line", messages.actions.open, options.onOpenPanel)]
         : []),
     ],
   };
@@ -182,6 +273,7 @@ export function renderDevice(device: Device, options: RenderDeviceOptions = {}) 
         ? { title, icon: platform === "darwin" ? null : dashboardIcon }
         : { icon: icon || dashboardIcon }),
       iconTemplate: true,
+      ...(!image && message ? { tooltip: message } : {}),
       menu,
     },
     panel: {
@@ -190,9 +282,9 @@ export function renderDevice(device: Device, options: RenderDeviceOptions = {}) 
         preferredWidth: width,
         preferredHeight: height,
         fill: true,
-        safeArea: !deskMode,
+        safeArea: !fitWindow,
         clip: true,
-        ...(deskMode ? { background: "#ffffff", padding: 0 } : {}),
+        ...(fitWindow && image ? { background: "#ffffff", padding: 0 } : {}),
       },
       children: panelChildren,
     },
@@ -213,6 +305,10 @@ export function renderDevice(device: Device, options: RenderDeviceOptions = {}) 
         : {}),
       expanded: notchExpanded,
     },
-    widget: { small: widget, medium: widget, large: widget },
+    widget: {
+      small: widget(windows ? 250 : 150),
+      medium: widget(windows ? 150 : 250),
+      large: widget(300),
+    },
   };
 }

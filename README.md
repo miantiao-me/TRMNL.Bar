@@ -28,6 +28,8 @@ Dashboard settings and menu bar actions use English by default and support Simpl
 
 ## Daily Controls
 
+The frameless window scales the full screen as you resize it. Until your first screen arrives, the window shows a status message. Open the TRMNL menu to see your device ID and pairing code.
+
 Right-click the TRMNL menu bar icon to inspect connection status, open settings, or manage your session:
 
 - **Refresh**: Retries any incomplete download first and keeps the last screen visible if an error occurs.

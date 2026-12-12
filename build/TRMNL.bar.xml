@@ -1,7 +1,7 @@
 <bar protocol-version="0" id="trmnl-bar" title="TRMNL" version="0.3.0" min-app-version="0.4.3"
   description="Connect to a TRMNL server or mirror an existing device" category="productivity" icon="__TRMNL_ICON__"
   homepage="https://github.com/miantiao-me/TRMNL.Bar" license="Apache-2.0" widget="true" notch="true"
-  pause-on-battery="true" window-style="frameless" refresh="1h">
+  pause-on-battery="true" open-mode="window" window-style="frameless" material="solid" refresh="1h">
   <locale lang="zh-Hans" description="连接 TRMNL 服务端，或镜像现有设备的画面" />
   <permissions>
     <network origin="{{ inputs.server }}" from-url="true" allow-http="true" />
@@ -48,7 +48,7 @@
       <locale lang="zh-Hans" label="全屏模式保持屏幕常亮" help="在全屏墨水屏模式下阻止显示器休眠。" />
     </input>
   </inputs>
-  <script apis="app auth battery clipboard crypto dialog image localStorage screenshot share shell timers"><![CDATA[
+  <script apis="app auth battery clipboard crypto dialog image localStorage match-media screenshot share shell timers"><![CDATA[
 __TRMNL_WORKER__
   ]]></script>
 </bar>

@@ -12,7 +12,13 @@ describe("Native panel and menu bar", () => {
     await f.device.scheduled(env("initial"));
     const waiting = renderDevice(f.device);
     expect(waiting.panel.props).toMatchObject(dimensions);
-    expect(waiting.panel.children).toEqual([]);
+    const beforeFrame = JSON.stringify(waiting.panel);
+    expect(beforeFrame).toContain("Register the device");
+    expect(beforeFrame).not.toContain("REGISTER");
+    expect(beforeFrame).not.toContain("02:11:22:33:44:55");
+    const chinese = JSON.stringify(renderDevice(f.device, { language: "zh-CN" }).panel);
+    expect(chinese).toContain("请登记设备");
+    expect(chinese).toContain("TRMNL 菜单");
     expect(waiting.panel.props).not.toHaveProperty("popoverMenuButton");
     expect(waiting.widget).toEqual({
       small: { type: "Spacer" },
@@ -31,6 +37,11 @@ describe("Native panel and menu bar", () => {
     await f.device.scheduled(env("interval"));
     const ready = renderDevice(f.device);
     expect(ready.panel.props).toMatchObject(dimensions);
+    const window = renderDevice(f.device, { openMode: "window" }).panel;
+    expect(window.children).toMatchObject([
+      { type: "Image", props: { fit: "contain", fill: true } },
+    ]);
+    expect(window.children[0]?.props).not.toHaveProperty("width");
     expect(ready.panel.children).toMatchObject([
       {
         type: "Image",
@@ -38,12 +49,20 @@ describe("Native panel and menu bar", () => {
       },
     ]);
     expect(ready.tray).toMatchObject({ icon: "lucide:monitor", iconTemplate: true });
-    expect(ready.widget.small).toEqual({
+    const screen = (width: number, height: number) => ({
       type: "Box",
-      props: { background: "#ffffff", padding: 0, fill: true },
-      children: [
-        { type: "Image", props: { src: f.device.image?.src, fit: "contain", fill: true } },
-      ],
+      props: { background: "#ffffff", padding: 0, width, height },
+      children: [{ type: "Image", props: { src: f.device.image?.src, width, height } }],
+    });
+    expect(ready.widget).toEqual({
+      small: screen(150, 90),
+      medium: screen(250, 150),
+      large: screen(300, 180),
+    });
+    expect(renderDevice(f.device, { platform: "windows" }).widget).toEqual({
+      small: screen(250, 150),
+      medium: screen(150, 90),
+      large: screen(300, 180),
     });
   });
 
