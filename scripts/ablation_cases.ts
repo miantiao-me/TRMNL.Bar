@@ -268,8 +268,8 @@ export const cases = [
   [
     "panel-overlay",
     "ui/view.ts",
-    "      children: image",
-    '      children: details.length ? details.map((text) => ({ type: "Text", props: { text } })) : image',
+    "      children: panelChildren",
+    '      children: details.length ? details.map((text) => ({ type: "Text", props: { text } })) : panelChildren',
     "Reports download failures in the menu bar and keeps the last screen in the panel and widgets",
   ],
   [

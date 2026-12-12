@@ -4,6 +4,7 @@ export type { ManagedImage } from "../storage/state.ts";
 export interface Env {
   reason: string;
   inputs: Record<string, unknown>;
+  openMode?: "flyout" | "dialog" | "window" | "fullscreen";
 }
 
 export interface Host {
@@ -16,6 +17,21 @@ export interface Host {
   schedule(delayMs: number | null): void;
   openURL(url: string): void;
   invalidate(): void;
+  showSaveDialog?: (options?: {
+    title?: string;
+    defaultPath?: string;
+    filters?: { name: string; extensions: string[] }[];
+  }) => Promise<string | null>;
+  writeFile?: (
+    path: string,
+    data: Uint8Array | ArrayBuffer | string,
+  ) => Promise<{ version?: string } | void>;
+  panel?: {
+    open?: () => Promise<unknown>;
+    screenshot?: (options: { width: number; height: number }) => Promise<Blob>;
+    setFullScreen?: (value: boolean) => Promise<unknown>;
+    isFullScreen?: () => Promise<boolean>;
+  };
 }
 
 export interface Runtime {
@@ -27,5 +43,14 @@ export interface Runtime {
 }
 
 declare global {
-  const $metrix: Host & { system(command: "app.locale"): Promise<string> };
+  const $metrix: Host & {
+    toast(message: string): void;
+    system(command: "app.locale"): Promise<string>;
+    system(
+      command: "power.keepAwake",
+      args?: { reason?: string; display?: boolean },
+    ): Promise<string | { token?: string }>;
+    system(command: "power.release", args: { token: string }): Promise<void>;
+    system(command: string, args?: Record<string, unknown>): Promise<unknown>;
+  };
 }

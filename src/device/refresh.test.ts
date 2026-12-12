@@ -236,3 +236,16 @@ describe("Device refresh and screen updates", () => {
     expect(f.device.phase).toBe("ready");
   });
 });
+
+it("resumes only when the server refresh window has elapsed", async () => {
+  const f = fixture();
+  await f.device.scheduled(env("initial"));
+  const before = f.scheduled.length;
+  f.device.resume();
+  expect(f.scheduled).toHaveLength(before);
+  f.advance(61_000);
+  f.device.resume();
+  expect(f.scheduled.at(-1)).toBe(1000);
+  await f.device.scheduled(env());
+  expect(f.count("/api/display")).toBe(2);
+});

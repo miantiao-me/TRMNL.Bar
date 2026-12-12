@@ -3,12 +3,20 @@ import type { FailureCode } from "../errors.ts";
 
 const english = {
   actions: {
+    refresh: "Refresh",
+    open: "Open panel",
+    exportError: "Could not export the screen",
     server: "Open TRMNL server",
     connect: "Connect",
     retryDisconnect: "Retry disconnect",
     pair: "Pair again",
     disconnect: "Disconnect",
     diagnose: "Send diagnostics",
+    enterFullScreen: "Fullscreen desk mode",
+    exitFullScreen: "Exit fullscreen",
+    saveFrame: "Save current frame…",
+    copyFrame: "Copy current frame",
+    shareFrame: "Share current frame…",
   },
   status: {
     loading: "Connecting…",
@@ -45,12 +53,20 @@ export type Messages = typeof english;
 
 const simplifiedChinese: Messages = {
   actions: {
+    refresh: "刷新画面",
+    open: "打开面板",
+    exportError: "无法导出当前画面",
     server: "打开服务端",
     connect: "连接",
     retryDisconnect: "重试断开",
     pair: "重新配对",
     disconnect: "断开连接",
     diagnose: "发送诊断",
+    enterFullScreen: "全屏墨水屏模式",
+    exitFullScreen: "退出全屏",
+    saveFrame: "保存当前画面…",
+    copyFrame: "复制当前画面",
+    shareFrame: "系统分享当前画面…",
   },
   status: {
     loading: "正在连接…",

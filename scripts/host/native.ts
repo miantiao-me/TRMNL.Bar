@@ -20,7 +20,7 @@ import {
 } from "../system.ts";
 
 const workspace = join(root, "dist/host-verification");
-const hostVersion = "0.3.2";
+const hostVersion = "0.4.3";
 
 interface Node {
   type: string;

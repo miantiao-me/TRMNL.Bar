@@ -1,6 +1,7 @@
-<bar protocol-version="0" id="trmnl-bar" title="TRMNL" version="0.2.1" min-app-version="0.3.2"
+<bar protocol-version="0" id="trmnl-bar" title="TRMNL" version="0.3.0" min-app-version="0.4.3"
   description="Connect to a TRMNL server or mirror an existing device" category="productivity" icon="lucide:monitor"
-  homepage="https://github.com/miantiao-me/TRMNL.Bar" license="Apache-2.0" widget="true" refresh="1h">
+  homepage="https://github.com/miantiao-me/TRMNL.Bar" license="Apache-2.0" widget="true" notch="true"
+  pause-on-battery="true" window-style="frameless" refresh="1h">
   <locale lang="zh-Hans" description="连接 TRMNL 服务端，或镜像现有设备的画面" />
   <permissions>
     <network origin="{{ inputs.server }}" from-url="true" allow-http="true" />
@@ -42,8 +43,12 @@
       help="Enter an Iconify name, an emoji, or short text. Leave blank for the monitor icon.">
       <locale lang="zh-Hans" label="菜单栏图标" help="填写 Iconify 名称、表情或短文本。留空使用显示器图标。" />
     </input>
+    <input name="keep_awake_fullscreen" type="bool" label="Keep display awake in fullscreen" default="false"
+      help="Prevent the display from sleeping while TRMNL is open in fullscreen desk mode.">
+      <locale lang="zh-Hans" label="全屏模式保持屏幕常亮" help="在全屏墨水屏模式下阻止显示器休眠。" />
+    </input>
   </inputs>
-  <script apis="app auth image crypto timers localStorage shell"><![CDATA[
+  <script apis="app auth battery clipboard crypto dialog image localStorage screenshot share shell timers"><![CDATA[
 import * as v from "https://esm.sh/valibot@1.5.0?bundle&target=es2022";
 import { gcm } from "https://esm.sh/@noble/ciphers@2.4.0/aes.js?target=es2022";
 import { bytesToHex, hexToBytes } from "https://esm.sh/@noble/ciphers@2.4.0/utils.js?target=es2022";
@@ -687,6 +692,9 @@ var Device = class {
 	get image() {
 		return this.disconnected ? void 0 : this.state.image;
 	}
+	get filename() {
+		return this.state.filename || "trmnl-screen";
+	}
 	get id() {
 		return this.current?.id ?? this.state.generatedId;
 	}
@@ -884,6 +892,11 @@ var Device = class {
 			this.runtime.host.invalidate();
 		}
 	}
+	resume() {
+		if (this.disconnected || this.active || this.action || this.state.needsToken) return;
+		const due = this.frames.pending ? this.state.retryAt : Math.max(this.state.nextPollAt, this.state.retryAt);
+		if (due && due <= this.runtime.now()) this.schedule(1e3);
+	}
 	refresh() {
 		if (!this.disconnected) this.request("refresh");
 	}
@@ -925,12 +938,20 @@ var Device = class {
 // src/ui/messages.ts
 var english = {
 	actions: {
+		refresh: "Refresh",
+		open: "Open panel",
+		exportError: "Could not export the screen",
 		server: "Open TRMNL server",
 		connect: "Connect",
 		retryDisconnect: "Retry disconnect",
 		pair: "Pair again",
 		disconnect: "Disconnect",
-		diagnose: "Send diagnostics"
+		diagnose: "Send diagnostics",
+		enterFullScreen: "Fullscreen desk mode",
+		exitFullScreen: "Exit fullscreen",
+		saveFrame: "Save current frame…",
+		copyFrame: "Copy current frame",
+		shareFrame: "Share current frame…"
 	},
 	status: {
 		loading: "Connecting…",
@@ -964,12 +985,20 @@ var english = {
 };
 var simplifiedChinese = {
 	actions: {
+		refresh: "刷新画面",
+		open: "打开面板",
+		exportError: "无法导出当前画面",
 		server: "打开服务端",
 		connect: "连接",
 		retryDisconnect: "重试断开",
 		pair: "重新配对",
 		disconnect: "断开连接",
-		diagnose: "发送诊断"
+		diagnose: "发送诊断",
+		enterFullScreen: "全屏墨水屏模式",
+		exitFullScreen: "退出全屏",
+		saveFrame: "保存当前画面…",
+		copyFrame: "复制当前画面",
+		shareFrame: "系统分享当前画面…"
 	},
 	status: {
 		loading: "正在连接…",
@@ -1015,7 +1044,7 @@ function statusMessage(status, messages = english) {
 }
 // src/ui/view.ts
 var iconifyName = /^(?:iconify:)?[a-z0-9-]+:[a-z0-9-]+$/;
-function actions(device, labels) {
+function actions(device, labels, options) {
 	const server = {
 		label: labels.server,
 		onClick: () => device.openServer()
@@ -1028,11 +1057,30 @@ function actions(device, labels) {
 		label: labels.retryDisconnect,
 		onClick: () => device.disconnect()
 	}, server];
+	const hasFrame = Boolean(device.image);
+	const frameActions = [];
+	if (options.onToggleFullScreen) frameActions.push({
+		label: options.isFullScreen ? labels.exitFullScreen : labels.enterFullScreen,
+		onClick: options.onToggleFullScreen
+	});
+	if (hasFrame && options.onSaveFrame) frameActions.push({
+		label: labels.saveFrame,
+		onClick: options.onSaveFrame
+	});
+	if (hasFrame && options.onCopyFrame) frameActions.push({
+		label: labels.copyFrame,
+		onClick: options.onCopyFrame
+	});
+	if (hasFrame && options.onShareFrame) frameActions.push({
+		label: labels.shareFrame,
+		onClick: options.onShareFrame
+	});
 	return [
 		{
 			label: "Refresh",
 			onClick: () => device.refresh()
 		},
+		...frameActions.length ? [{ separator: true }, ...frameActions] : [],
 		...device.mode === "device" ? [{
 			label: labels.pair,
 			onClick: () => device.pairAgain()
@@ -1048,7 +1096,8 @@ function actions(device, labels) {
 		}] : []
 	];
 }
-function renderDevice(device, { trayIcon, platform, language } = {}) {
+function renderDevice(device, options = {}) {
+	const { trayIcon, platform, language, openMode, isFullScreen } = options;
 	const icon = typeof trayIcon === "string" ? trayIcon.trim() : "";
 	const title = icon && !iconifyName.test(icon) ? icon : "";
 	const image = device.image;
@@ -1061,15 +1110,105 @@ function renderDevice(device, { trayIcon, platform, language } = {}) {
 		...pairing ? [messages.deviceId(device.id)] : [],
 		...pairing && device.friendlyId ? [messages.pairingCode(device.friendlyId)] : []
 	].filter(Boolean);
-	const menu = actions(device, messages.actions);
+	const menu = actions(device, messages.actions, options);
 	if (details.length) menu.push({ separator: true }, ...details.map((label) => ({
 		label,
 		disabled: true
 	})));
 	const widget = image ? {
-		type: "Image",
-		props: { src: image.src }
+		type: "Box",
+		props: {
+			background: "#ffffff",
+			padding: 0,
+			fill: true
+		},
+		children: [{
+			type: "Image",
+			props: {
+				src: image.src,
+				fit: "contain",
+				fill: true
+			}
+		}]
 	} : { type: "Spacer" };
+	const deskMode = isFullScreen ?? openMode === "fullscreen";
+	const panelChildren = image ? [deskMode ? {
+		type: "Image",
+		props: {
+			src: image.src,
+			fit: "contain",
+			fill: true
+		}
+	} : {
+		type: "Image",
+		props: {
+			src: image.src,
+			width,
+			height,
+			fit: "contain",
+			absolute: true,
+			left: "50%",
+			top: "50%",
+			marginLeft: -width / 2,
+			marginTop: -height / 2
+		}
+	}] : [];
+	const notchExpanded = {
+		type: "Row",
+		props: { tw: "items-center gap-3 px-4 py-3" },
+		children: [
+			image ? {
+				type: "Image",
+				props: {
+					src: image.src,
+					width: 80,
+					height: 48,
+					radius: 6,
+					fit: "cover"
+				}
+			} : {
+				type: "Icon",
+				props: {
+					name: dashboardIcon,
+					width: 20,
+					height: 20,
+					textColor: "#ffffff"
+				}
+			},
+			{
+				type: "Column",
+				props: { tw: "flex-1 min-w-0 gap-0.5" },
+				children: [{
+					type: "Text",
+					props: {
+						text: "TRMNL",
+						tw: "text-[13px] font-semibold text-[#ffffff] truncate"
+					}
+				}, {
+					type: "Text",
+					props: {
+						text: message || (device.mode === "mirror" ? "Mirror" : "Connected"),
+						tw: "text-[11px] text-[#ffffff99] truncate"
+					}
+				}]
+			},
+			{
+				type: "Button",
+				props: {
+					text: messages.actions.refresh,
+					disabled: device.disconnected,
+					onClick: () => device.refresh()
+				}
+			},
+			...options.onOpenPanel ? [{
+				type: "Button",
+				props: {
+					text: messages.actions.open,
+					onClick: options.onOpenPanel
+				}
+			}] : []
+		]
+	};
 	return {
 		tray: {
 			...title ? {
@@ -1085,23 +1224,35 @@ function renderDevice(device, { trayIcon, platform, language } = {}) {
 				preferredWidth: width,
 				preferredHeight: height,
 				fill: true,
-				safeArea: true,
-				clip: true
+				safeArea: !deskMode,
+				clip: true,
+				...deskMode ? {
+					background: "#ffffff",
+					padding: 0
+				} : {}
 			},
-			children: image ? [{
-				type: "Image",
-				props: {
-					src: image.src,
-					width,
-					height,
-					fit: "contain",
-					absolute: true,
-					left: "50%",
-					top: "50%",
-					marginLeft: -width / 2,
-					marginTop: -height / 2
+			children: panelChildren
+		},
+		notch: {
+			...message ? { compact: {
+				leading: {
+					type: "Icon",
+					props: {
+						name: dashboardIcon,
+						width: 13,
+						height: 13,
+						textColor: "#ffffff"
+					}
+				},
+				trailing: {
+					type: "Text",
+					props: {
+						text: message,
+						tw: "text-[11px] text-[#ffffffcc] truncate"
+					}
 				}
-			}] : []
+			} } : {},
+			expanded: notchExpanded
 		},
 		widget: {
 			small: widget,
@@ -1119,16 +1270,157 @@ var device = new Device({
 	makeId: virtualDeviceId
 });
 var language;
+var keepAwakeFullscreen = false;
+var isFullScreen = false;
+var wakeToken = "";
+var support = {
+	fullScreen: false,
+	keepAwake: false,
+	saveDialog: false,
+	copyImage: false,
+	share: false
+};
+var monitor;
+var wakeJob = Promise.resolve();
+function watchWindow(open) {
+	if (monitor) clearInterval(monitor);
+	monitor = void 0;
+	if (!open || !$metrix.panel?.isFullScreen) return;
+	const timer = setInterval(async () => {
+		const current = await $metrix.panel?.isFullScreen?.().catch(() => void 0);
+		if (timer !== monitor || current === void 0 || current === isFullScreen) return;
+		isFullScreen = current;
+		$metrix.invalidate();
+		await syncWakeLock();
+	}, 2e3);
+	monitor = timer;
+}
+function syncWakeLock() {
+	wakeJob = wakeJob.then(updateWakeLock);
+	return wakeJob;
+}
+async function releaseWakeLock() {
+	if (!wakeToken) return;
+	const token = wakeToken;
+	wakeToken = "";
+	try {
+		await $metrix.system("power.release", { token });
+	} catch {}
+}
+async function updateWakeLock() {
+	if (isFullScreen && keepAwakeFullscreen && support.keepAwake) {
+		if (wakeToken) return;
+		try {
+			const res = await $metrix.system("power.keepAwake", {
+				reason: "TRMNL fullscreen display",
+				display: true
+			});
+			wakeToken = typeof res === "string" ? res : res?.token ?? "";
+		} catch {
+			wakeToken = "";
+		}
+		return;
+	}
+	await releaseWakeLock();
+}
+async function toggleFullScreen() {
+	if (typeof $metrix.panel?.setFullScreen !== "function") return;
+	try {
+		const next = !isFullScreen;
+		await $metrix.panel.setFullScreen(next);
+		isFullScreen = next;
+		watchWindow(true);
+		await syncWakeLock();
+		$metrix.invalidate();
+	} catch {}
+}
+async function exportFrame(action) {
+	if (!device.image || !$metrix.panel?.screenshot) return;
+	const labels = messagesFor(language).actions;
+	const name = (device.filename.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, "") || "trmnl-screen") + ".png";
+	try {
+		const png = await $metrix.panel.screenshot({
+			width: screen.width,
+			height: screen.height
+		});
+		if (action === "copy") await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+		else if (action === "share") await navigator.share({
+			title: "TRMNL",
+			files: [new File([png], name, { type: "image/png" })]
+		});
+		else {
+			const path = await $metrix.showSaveDialog?.({
+				title: labels.saveFrame,
+				defaultPath: name,
+				filters: [{
+					name: "PNG",
+					extensions: ["png"]
+				}]
+			});
+			if (path) await $metrix.writeFile?.(path, await png.arrayBuffer());
+		}
+	} catch (error) {
+		if (error instanceof Error && error.name === "AbortError") return;
+		$metrix.toast(labels.exportError);
+	}
+}
 var src_default = {
 	async event(name, payload) {
-		if (name === "lifecycle" && payload?.type === "start" && await $metrix.caniuse("app.locale")) language = await $metrix.system("app.locale");
+		if (name === "lifecycle") {
+			if (payload?.type === "start") {
+				if (await $metrix.caniuse("app.locale")) language = await $metrix.system("app.locale");
+				const [fs, wake, save, share, screenshot, copy] = await Promise.all([
+					$metrix.caniuse("panel.setFullScreen").catch(() => false),
+					$metrix.caniuse("power.keepAwake").catch(() => false),
+					$metrix.caniuse("showSaveDialog").catch(() => false),
+					$metrix.caniuse("navigator.share").catch(() => false),
+					$metrix.caniuse("panel.screenshot").catch(() => false),
+					$metrix.caniuse("navigator.clipboard.write").catch(() => false)
+				]);
+				support.fullScreen = fs && typeof $metrix.panel?.setFullScreen === "function";
+				support.keepAwake = wake;
+				support.saveDialog = screenshot && save && typeof $metrix.showSaveDialog === "function" && typeof $metrix.writeFile === "function";
+				support.copyImage = screenshot && copy && typeof ClipboardItem === "function";
+				support.share = screenshot && share && typeof navigator !== "undefined" && typeof navigator.share === "function";
+				return;
+			}
+			if (payload?.type === "stop" || payload?.type === "collapse") {
+				watchWindow(false);
+				isFullScreen = false;
+				await syncWakeLock();
+			}
+			return;
+		}
+		if (name === "panel" && typeof payload?.fullScreen === "boolean") {
+			isFullScreen = payload.open !== false && payload.fullScreen;
+			watchWindow(payload.open !== false && (isFullScreen || payload.mode === "window" || payload.mode === "fullscreen"));
+			await syncWakeLock();
+			$metrix.invalidate();
+			return;
+		}
+		if (name === "system" && (payload?.type === "power.resume" || payload?.type === "network.change" && payload.online !== false)) device.resume();
 	},
-	scheduled: (env) => device.scheduled(env),
-	render: (env) => renderDevice(device, {
-		trayIcon: env.inputs.tray_icon,
-		platform: $metrix.platform,
-		language
-	})
+	scheduled: async (env) => {
+		keepAwakeFullscreen = env.inputs.keep_awake_fullscreen === true;
+		await syncWakeLock();
+		return device.scheduled(env);
+	},
+	render: (env) => {
+		return renderDevice(device, {
+			trayIcon: env.inputs.tray_icon,
+			platform: $metrix.platform,
+			language,
+			openMode: env.openMode,
+			isFullScreen,
+			onOpenPanel: $metrix.panel?.open ? () => {
+				$metrix.panel?.open?.().catch(() => {});
+			} : void 0,
+			onToggleFullScreen: support.fullScreen ? () => toggleFullScreen() : void 0,
+			onSaveFrame: support.saveDialog ? () => exportFrame("save") : void 0,
+			onCopyFrame: support.copyImage ? () => exportFrame("copy") : void 0,
+			onShareFrame: support.share ? () => exportFrame("share") : void 0
+		});
+	}
 };
 export { src_default as default };
 

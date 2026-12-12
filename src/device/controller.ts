@@ -52,6 +52,9 @@ export class Device {
   get image(): ManagedImage | undefined {
     return this.disconnected ? undefined : this.state.image;
   }
+  get filename(): string {
+    return this.state.filename || "trmnl-screen";
+  }
   get id(): string {
     return this.current?.id ?? this.state.generatedId;
   }
@@ -295,6 +298,13 @@ export class Device {
     }
   }
 
+  resume(): void {
+    if (this.disconnected || this.active || this.action || this.state.needsToken) return;
+    const due = this.frames.pending
+      ? this.state.retryAt
+      : Math.max(this.state.nextPollAt, this.state.retryAt);
+    if (due && due <= this.runtime.now()) this.schedule(1000);
+  }
   refresh(): void {
     if (!this.disconnected) this.request("refresh");
   }

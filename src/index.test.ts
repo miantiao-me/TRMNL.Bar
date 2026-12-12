@@ -49,3 +49,49 @@ describe("Dashboard language", () => {
     expect(system).toHaveBeenCalledExactlyOnceWith("app.locale");
   });
 });
+
+describe("Frame exports and display power", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+  it("exports the restored screen as PNG without advancing the playlist", async () => {
+    const f = fixture();
+    await f.device.scheduled(env("initial"));
+    vi.resetModules();
+    const screenshot = vi.fn(async () => new Blob(["fixture"], { type: "image/png" }));
+    const writeFile = vi.fn();
+    vi.stubGlobal("$metrix", {
+      ...f.runtime.host,
+      system: async () => "en",
+      panel: { screenshot },
+      showSaveDialog: async () => "frame.png",
+      writeFile,
+    });
+    vi.stubGlobal("localStorage", f.runtime.storage);
+    vi.stubGlobal("fetch", f.runtime.request);
+    const { default: dashboard } = await import("./index.ts");
+    await dashboard.event("lifecycle", { type: "start" });
+    const view = dashboard.render(env());
+    const save = view.tray.menu.find(
+      (item) => "label" in item && item.label === "Save current frame…",
+    );
+    if (!save || !("onClick" in save)) throw Error("Missing Save action");
+    await save.onClick();
+    expect(screenshot).toHaveBeenCalledWith({ width: 800, height: 480 });
+    expect(writeFile).toHaveBeenCalledWith("frame.png", expect.any(ArrayBuffer));
+    expect(f.count("/api/display")).toBe(1);
+  });
+  it("releases the display lock after native fullscreen exit without a panel event", async () => {
+    vi.useFakeTimers();
+    const { dashboard, system } = await worker("en");
+    Object.assign($metrix, { panel: { isFullScreen: async () => false } });
+    await dashboard.event("lifecycle", { type: "start" });
+    await dashboard.scheduled(env("initial", { ...env().inputs, keep_awake_fullscreen: true }));
+    await dashboard.event("panel", { open: true, fullScreen: true });
+    expect(system).toHaveBeenCalledWith("power.keepAwake", expect.anything());
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(system).toHaveBeenCalledWith("power.release", { token: "en" });
+    await dashboard.event("lifecycle", { type: "stop" });
+  });
+});

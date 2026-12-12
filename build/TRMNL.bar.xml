@@ -1,6 +1,7 @@
-<bar protocol-version="0" id="trmnl-bar" title="TRMNL" version="0.2.1" min-app-version="0.3.2"
+<bar protocol-version="0" id="trmnl-bar" title="TRMNL" version="0.3.0" min-app-version="0.4.3"
   description="Connect to a TRMNL server or mirror an existing device" category="productivity" icon="__TRMNL_ICON__"
-  homepage="https://github.com/miantiao-me/TRMNL.Bar" license="Apache-2.0" widget="true" refresh="1h">
+  homepage="https://github.com/miantiao-me/TRMNL.Bar" license="Apache-2.0" widget="true" notch="true"
+  pause-on-battery="true" window-style="frameless" refresh="1h">
   <locale lang="zh-Hans" description="连接 TRMNL 服务端，或镜像现有设备的画面" />
   <permissions>
     <network origin="{{ inputs.server }}" from-url="true" allow-http="true" />
@@ -42,8 +43,12 @@
       help="Enter an Iconify name, an emoji, or short text. Leave blank for the monitor icon.">
       <locale lang="zh-Hans" label="菜单栏图标" help="填写 Iconify 名称、表情或短文本。留空使用显示器图标。" />
     </input>
+    <input name="keep_awake_fullscreen" type="bool" label="Keep display awake in fullscreen" default="false"
+      help="Prevent the display from sleeping while TRMNL is open in fullscreen desk mode.">
+      <locale lang="zh-Hans" label="全屏模式保持屏幕常亮" help="在全屏墨水屏模式下阻止显示器休眠。" />
+    </input>
   </inputs>
-  <script apis="app auth image crypto timers localStorage shell"><![CDATA[
+  <script apis="app auth battery clipboard crypto dialog image localStorage screenshot share shell timers"><![CDATA[
 __TRMNL_WORKER__
   ]]></script>
 </bar>

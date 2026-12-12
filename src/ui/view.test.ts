@@ -38,7 +38,13 @@ describe("Native panel and menu bar", () => {
       },
     ]);
     expect(ready.tray).toMatchObject({ icon: "lucide:monitor", iconTemplate: true });
-    expect(ready.widget.small).toEqual({ type: "Image", props: { src: f.device.image?.src } });
+    expect(ready.widget.small).toEqual({
+      type: "Box",
+      props: { background: "#ffffff", padding: 0, fill: true },
+      children: [
+        { type: "Image", props: { src: f.device.image?.src, fit: "contain", fill: true } },
+      ],
+    });
   });
 
   it("Shows an Iconify icon or a native title in the menu bar", () => {
