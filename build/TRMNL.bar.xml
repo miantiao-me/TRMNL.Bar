@@ -1,4 +1,4 @@
-<bar protocol-version="0" id="trmnl-bar" title="TRMNL" version="0.3.0" min-app-version="0.4.3"
+<bar protocol-version="0" id="trmnl-bar" title="TRMNL" version="0.4.0" min-app-version="0.4.3"
   description="Connect to a TRMNL server or mirror an existing device" category="productivity" icon="__TRMNL_ICON__"
   homepage="https://github.com/miantiao-me/TRMNL.Bar" license="Apache-2.0" widget="true" notch="true"
   pause-on-battery="true" open-mode="window" window-style="frameless" material="solid" refresh="1h">
