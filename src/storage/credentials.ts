@@ -1,8 +1,8 @@
 import * as v from "valibot";
-import type { Host } from "../runtime/host.ts";
 import { DeviceError } from "../errors.ts";
-import { frameKey, newKey, open, seal } from "./checkpoint.ts";
+import type { Host } from "../runtime/host.ts";
 import type { Operation } from "../runtime/operation.ts";
+import { frameKey, newKey, open, seal } from "./checkpoint.ts";
 import {
   credentialKind,
   credentialSchema,
@@ -27,11 +27,15 @@ export class Credentials {
     if (result.success) {
       const credential = result.output;
       if (credential.binding !== binding) return this.empty(binding);
+      let savedFrame = "";
+      try {
+        savedFrame = this.storage.getItem(frameKey) ?? "";
+      } catch {
+        // Storage may be unavailable; continue with the stored credential alone.
+      }
       return {
         ...credential,
-        frame: credential.key
-          ? open(this.storage.getItem(frameKey) ?? "", credential.key, binding)
-          : undefined,
+        frame: credential.key ? open(savedFrame, credential.key, binding) : undefined,
       };
     }
     if (!raw || v.is(v.object({ kind: v.literal(credentialKind) }), value))
@@ -57,14 +61,22 @@ export class Credentials {
     const { binding, token } = credential;
     const key = credential.key ?? (await this.save(binding, token, operation)).key;
     operation.check();
-    this.storage.setItem(frameKey, seal(frame, key, binding));
+    try {
+      this.storage.setItem(frameKey, seal(frame, key, binding));
+    } catch {
+      // Checkpoint persistence is optional; the in-memory frame can still display.
+    }
   }
 
   async clear(operation: Operation): Promise<void> {
     await this.write(async () => {
       await this.host.deleteSecret("access_token");
       operation.check();
-      this.storage.removeItem(frameKey);
+      try {
+        this.storage.removeItem(frameKey);
+      } catch {
+        // Credential deletion already succeeded; ignore storage cleanup failures.
+      }
     }, operation);
   }
 

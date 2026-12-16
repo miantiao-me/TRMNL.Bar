@@ -1,4 +1,4 @@
-<bar protocol-version="0" id="trmnl-bar" title="TRMNL" version="0.4.0" min-app-version="0.4.3"
+<bar protocol-version="0" id="trmnl-bar" title="TRMNL" version="0.4.1" min-app-version="0.4.7"
   description="Connect to a TRMNL server or mirror an existing device" category="productivity" icon="__TRMNL_ICON__"
   homepage="https://github.com/miantiao-me/TRMNL.Bar" license="Apache-2.0" widget="true" notch="true"
   pause-on-battery="true" open-mode="window" window-style="frameless" material="solid" refresh="1h">
@@ -48,7 +48,10 @@
       <locale lang="zh-Hans" label="全屏模式保持屏幕常亮" help="在全屏墨水屏模式下阻止显示器休眠。" />
     </input>
   </inputs>
-  <script apis="app auth battery clipboard crypto dialog image localStorage match-media screenshot share shell timers"><![CDATA[
+  <docs><![CDATA[Connect to trmnl.com or a self-hosted TRMNL server as a virtual device, or mirror an existing hardware device. Right-click TRMNL in the menu bar to refresh, check pairing details, toggle fullscreen desk mode, export the current screen, or disconnect.]]>
+    <locale lang="zh-Hans"><![CDATA[作为虚拟设备连接 trmnl.com 或自托管 TRMNL 服务端，或镜像现有硬件设备的当前画面。右键点击菜单栏中的 TRMNL 图标可刷新画面、查看配对信息、切换全屏墨水屏模式、导出当前画面或断开连接。]]></locale>
+  </docs>
+  <script apis="app auth battery clipboard crypto dialog image localStorage match-media screenshot share shell"><![CDATA[
 __TRMNL_WORKER__
   ]]></script>
 </bar>

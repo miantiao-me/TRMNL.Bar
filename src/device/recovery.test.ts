@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
-import { Device } from "./controller.ts";
 import { stateKey, type Credential, type State } from "../storage/state.ts";
 import { env, fixture } from "../testing/device.ts";
+import { Device } from "./controller.ts";
 
 describe("Screen caching and recovery", () => {
   it("Reuses the persisted image after restart and recovers a missing cache with the same device ID", async () => {

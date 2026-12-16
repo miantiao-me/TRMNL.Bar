@@ -2,8 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vite-plus/test";
-import { NativeHost } from "./native.ts";
 import { sha256, writeJSON } from "../system.ts";
+import { NativeHost } from "./native.ts";
 import { verifiedState } from "./stages.ts";
 
 let directory: string;

@@ -5,6 +5,8 @@ const english = {
   actions: {
     refresh: "Refresh",
     open: "Open panel",
+    settings: "Open settings",
+    cancel: "Cancel",
     exportError: "Could not export the screen",
     server: "Open TRMNL server",
     connect: "Connect",
@@ -45,6 +47,18 @@ const english = {
     failed: "Unable to send diagnostics",
     unavailable: "Pair the device to send diagnostics",
   },
+  confirm: {
+    disconnectTitle: "Disconnect from TRMNL?",
+    disconnectDevice:
+      "This clears the current screen and removes the saved device token until you choose Connect again.",
+    disconnectMirror:
+      "This clears the current screen and removes the saved Device API Key. You will need to enter it again in settings to reconnect.",
+    disconnectAction: "Disconnect",
+    pairTitle: "Pair this device again?",
+    pairBody:
+      "This clears the current device token and starts a new pairing session with your TRMNL server.",
+    pairAction: "Pair again",
+  },
   frameHint: "Open the TRMNL menu for connection and pairing details.",
   firmware: "No firmware update needed",
   allowImageOrigin: (origin: string) => `Allow image access from ${origin}`,
@@ -58,6 +72,8 @@ const simplifiedChinese: Messages = {
   actions: {
     refresh: "刷新画面",
     open: "打开面板",
+    settings: "打开设置",
+    cancel: "取消",
     exportError: "无法导出当前画面",
     server: "打开服务端",
     connect: "连接",
@@ -98,6 +114,16 @@ const simplifiedChinese: Messages = {
     failed: "诊断发送失败",
     unavailable: "配对后才能发送诊断",
   },
+  confirm: {
+    disconnectTitle: "确认断开 TRMNL 连接？",
+    disconnectDevice: "断开后会清除当前画面并删除本地保存的设备令牌，直到你再次点击「连接」。",
+    disconnectMirror:
+      "断开后会清除当前画面并删除已保存的 Device API Key，重新连接时需要在设置中重新填写。",
+    disconnectAction: "确认断开",
+    pairTitle: "确认重新配对？",
+    pairBody: "重新配对会清除当前设备令牌，并与服务端重新发起配对流程。",
+    pairAction: "确认重新配对",
+  },
   frameHint: "在 TRMNL 菜单中查看连接和配对信息。",
   firmware: "无需更新固件",
   allowImageOrigin: (origin) => `请授权图片来源 ${origin}`,
@@ -106,7 +132,7 @@ const simplifiedChinese: Messages = {
 };
 
 export function messagesFor(language?: string): Messages {
-  return language && /^zh(?:$|-(?:hans|cn|sg)(?:-|$))/i.test(language)
+  return language && /^zh(?:$|[-_](?:hans|cn|sg)(?:[-_]|$))/i.test(language.trim())
     ? simplifiedChinese
     : english;
 }

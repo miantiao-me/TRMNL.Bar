@@ -3,8 +3,6 @@ import type { ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { Automation } from "./automation.ts";
-import { testTrayTitle } from "./tray.ts";
 import {
   availablePort,
   privateDirectory,
@@ -18,6 +16,8 @@ import {
   withProcess,
   writeJSON,
 } from "../system.ts";
+import { Automation } from "./automation.ts";
+import { testTrayTitle } from "./tray.ts";
 
 const workspace = join(root, "dist/host-verification");
 const hostVersion = "0.4.3";

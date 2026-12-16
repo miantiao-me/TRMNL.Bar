@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { frameKey } from "../storage/checkpoint.ts";
-import { Device } from "./controller.ts";
 import { stateKey } from "../storage/state.ts";
 import { deferred, env, fixture, inputs, mirrorFixture, mirrorInputs } from "../testing/device.ts";
+import { Device } from "./controller.ts";
 
 describe("Disconnecting and reconnecting", () => {
   it("Clears credentials, the checkpoint, and the screen and stays disconnected until explicitly reconnected", async () => {

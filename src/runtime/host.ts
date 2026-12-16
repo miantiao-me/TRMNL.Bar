@@ -17,6 +17,9 @@ export interface Host {
   schedule(delayMs: number | null): void;
   openURL(url: string): void;
   invalidate(): void;
+  settings?: {
+    open(options: { section: "inputs" }): Promise<void>;
+  };
   showSaveDialog?: (options?: {
     title?: string;
     defaultPath?: string;

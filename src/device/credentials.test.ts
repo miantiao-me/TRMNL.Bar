@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import { Device } from "./controller.ts";
 import { deferred, env, fixture, inputs, mirrorFixture } from "../testing/device.ts";
+import { Device } from "./controller.ts";
 
 describe("Device credentials and authentication", () => {
   it("Binds manually entered tokens and keeps them from other servers", async () => {
@@ -76,7 +76,7 @@ describe("Device credentials and authentication", () => {
 
   it("Checks secure credential writes independently of browser authorization", async () => {
     const f = fixture();
-    const caniuse = vi.fn(async (name: string) => name !== "setSecret");
+    const caniuse = vi.fn<(name: string) => Promise<boolean>>(async (name) => name !== "setSecret");
     f.runtime.host.caniuse = caniuse;
     await f.device.scheduled(env("initial"));
     expect(f.device.lastFailure).toBe("unsupported");

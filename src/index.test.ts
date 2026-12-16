@@ -4,7 +4,7 @@ import { env, fixture } from "./testing/device.ts";
 async function worker(locale?: string) {
   vi.resetModules();
   const { runtime } = fixture();
-  const system = vi.fn(async () => locale ?? "");
+  const system = vi.fn<() => Promise<string>>(async () => locale ?? "");
   vi.stubGlobal("$metrix", {
     ...runtime.host,
     caniuse: async () => locale !== undefined,
@@ -28,7 +28,7 @@ describe("Dashboard language", () => {
       label: "Open TRMNL server",
       onClick: expect.any(Function),
     });
-    if (locale === undefined) expect(system).not.toHaveBeenCalled();
+    expect(system).toHaveBeenCalledTimes(locale === undefined ? 0 : 1);
   });
 
   it("Uses the host Simplified Chinese locale at startup and keeps it on manual refresh", async () => {
@@ -59,8 +59,10 @@ describe("Frame exports and display power", () => {
     const f = fixture();
     await f.device.scheduled(env("initial"));
     vi.resetModules();
-    const screenshot = vi.fn(async () => new Blob(["fixture"], { type: "image/png" }));
-    const writeFile = vi.fn();
+    const screenshot = vi.fn<() => Promise<Blob>>(
+      async () => new Blob(["fixture"], { type: "image/png" }),
+    );
+    const writeFile = vi.fn<(path: string, data: ArrayBuffer) => Promise<void>>();
     vi.stubGlobal("$metrix", {
       ...f.runtime.host,
       system: async () => "en",

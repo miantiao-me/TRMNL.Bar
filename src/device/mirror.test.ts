@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 import { configuration } from "../config.ts";
-import { Device } from "./controller.ts";
 import { env, fixture, mirrorFixture, mirrorInputs } from "../testing/device.ts";
 import { statusMessage } from "../ui/messages.ts";
+import { Device } from "./controller.ts";
 
 describe("Mirroring the current screen", () => {
   it("Reads only the current screen at the configured interval", async () => {
@@ -32,19 +32,27 @@ describe("Mirroring the current screen", () => {
     const f = mirrorFixture();
     const request = f.runtime.request;
     f.setMirror({ message: "The route prefix/api/display/current could not be found." }, 404);
+    let fallbackCall: { pathname: string; method?: string; headers?: HeadersInit } | undefined;
     f.runtime.request = async (input, init) => {
       if (typeof input === "string" && input.endsWith("/api/current_screen")) {
-        expect(new URL(input).pathname).toBe("/prefix/api/current_screen");
-        expect(init?.method).toBe("GET");
-        expect(init?.headers).toEqual({
-          "Access-Token": "mirror-device-key",
-          Accept: "application/json",
-        });
+        fallbackCall = {
+          pathname: new URL(input).pathname,
+          method: init?.method,
+          headers: init?.headers,
+        };
         return Response.json({ status: 200, image_url: "images/larapaper.bmp" });
       }
       return request(input, init);
     };
     await f.device.scheduled(env("initial", mirrorInputs));
+    expect(fallbackCall).toEqual({
+      pathname: "/prefix/api/current_screen",
+      method: "GET",
+      headers: {
+        "Access-Token": "mirror-device-key",
+        Accept: "application/json",
+      },
+    });
     expect(f.device.phase).toBe("ready");
     expect(f.device.image).toBeDefined();
     expect(f.count("/api/display/current")).toBe(1);
@@ -211,7 +219,9 @@ describe("Mirroring the current screen", () => {
     expect(
       configuration({ ...mirrorInputs, mirror_refresh: "999999" }, "id").mirrorRefreshDelay,
     ).toBe(86_400_000);
-    expect(() => configuration({ ...mirrorInputs, mirror_refresh: "invalid" }, "id")).toThrow();
+    expect(() => configuration({ ...mirrorInputs, mirror_refresh: "invalid" }, "id")).toThrow(
+      /configuration/i,
+    );
     const f = mirrorFixture();
     await f.device.scheduled(env("initial", { ...mirrorInputs, mirror_refresh: 60 }));
     expect(f.scheduled.at(-1)).toBe(60_000);

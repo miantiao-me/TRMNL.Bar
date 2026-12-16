@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import { Device } from "./controller.ts";
 import { stateKey } from "../storage/state.ts";
 import { deferred, env, fixture, inputs } from "../testing/device.ts";
+import { Device } from "./controller.ts";
 
 describe("Device enrollment and identity", () => {
   it("Pairs automatically through setup, stores the token securely, and refreshes at the server interval in seconds", async () => {

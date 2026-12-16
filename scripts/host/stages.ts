@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { key, requestCount, type Fixture } from "../servers/fixture.ts";
 import { readJSON, sha256, sourceFile, waitFor, writeJSON } from "../system.ts";
 import { requireImage, type NativeHost } from "./native.ts";
-import { pressTray } from "./tray.ts";
 import { pngSize } from "./preview.ts";
+import { pressTray } from "./tray.ts";
 
 export interface State {
   id: string;

@@ -1,8 +1,8 @@
 import type { Configuration } from "../config.ts";
-import type { Credentials } from "../storage/credentials.ts";
+import { Protocol } from "../protocol/client.ts";
 import type { Runtime } from "../runtime/host.ts";
 import { Operation } from "../runtime/operation.ts";
-import { Protocol } from "../protocol/client.ts";
+import type { Credentials } from "../storage/credentials.ts";
 import type { Credential } from "../storage/state.ts";
 
 export class Enrollment {

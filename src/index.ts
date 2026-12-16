@@ -1,8 +1,8 @@
-import { Device } from "./device/controller.ts";
-import { messagesFor } from "./ui/messages.ts";
 import { screen, virtualDeviceId } from "./config.ts";
+import { Device } from "./device/controller.ts";
 import type { Env } from "./runtime/host.ts";
-import { renderDevice } from "./ui/view.ts";
+import { messagesFor } from "./ui/messages.ts";
+import { disposeAppearance, renderDevice } from "./ui/view.ts";
 
 const device = new Device({
   host: $metrix,
@@ -135,8 +135,8 @@ export default {
   ) {
     if (name === "lifecycle") {
       if (payload?.type === "start") {
-        if (await $metrix.caniuse("app.locale")) {
-          language = await $metrix.system("app.locale");
+        if (await $metrix.caniuse("app.locale").catch(() => false)) {
+          language = await $metrix.system("app.locale").catch(() => undefined);
         }
         const [fs, wake, save, share, screenshot, copy] = await Promise.all([
           $metrix.caniuse("panel.setFullScreen").catch(() => false),
@@ -162,6 +162,12 @@ export default {
         return;
       }
       if (payload?.type === "stop" || payload?.type === "collapse") {
+        if (payload.type === "stop") {
+          device.stop();
+          disposeAppearance();
+        } else {
+          device.cancelConfirm();
+        }
         watchWindow(false);
         isFullScreen = false;
         await syncWakeLock();
@@ -201,6 +207,11 @@ export default {
       onOpenPanel: $metrix.panel?.open
         ? () => {
             void $metrix.panel?.open?.().catch(() => {});
+          }
+        : undefined,
+      onOpenSettings: $metrix.settings?.open
+        ? () => {
+            void $metrix.settings?.open({ section: "inputs" }).catch(() => {});
           }
         : undefined,
       onToggleFullScreen: support.fullScreen ? () => toggleFullScreen() : undefined,

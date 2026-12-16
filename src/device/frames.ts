@@ -1,9 +1,9 @@
 import { screen } from "../config.ts";
-import type { Host } from "../runtime/host.ts";
-import type { Credentials } from "../storage/credentials.ts";
 import { cancelled, DeviceError } from "../errors.ts";
-import type { Operation } from "../runtime/operation.ts";
 import type { DeviceReply, Protocol } from "../protocol/client.ts";
+import type { Host } from "../runtime/host.ts";
+import type { Operation } from "../runtime/operation.ts";
+import type { Credentials } from "../storage/credentials.ts";
 import type { Credential, Frame, State } from "../storage/state.ts";
 
 export class Frames {

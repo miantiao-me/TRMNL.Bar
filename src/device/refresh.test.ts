@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
-import { Device } from "./controller.ts";
 import { deferred, env, fixture, inputs } from "../testing/device.ts";
 import { statusMessage } from "../ui/messages.ts";
+import { Device } from "./controller.ts";
 
 describe("Device refresh and screen updates", () => {
   it("Keeps the previous screen and retries only the image download", async () => {

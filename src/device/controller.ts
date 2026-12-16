@@ -1,15 +1,16 @@
-import type { Env, ManagedImage, Runtime } from "../runtime/host.ts";
 import { configuration, screen, type Configuration } from "../config.ts";
 import { cancelled, DeviceError, failure } from "../errors.ts";
-import { Credentials } from "../storage/credentials.ts";
-import { Operation } from "../runtime/operation.ts";
-import { Enrollment } from "./enrollment.ts";
 import { Protocol, type DeviceReply } from "../protocol/client.ts";
-import { Frames } from "./frames.ts";
+import type { Env, ManagedImage, Runtime } from "../runtime/host.ts";
+import { Operation } from "../runtime/operation.ts";
+import { Credentials } from "../storage/credentials.ts";
 import { restore, stateKey, type Credential, type Frame, type State } from "../storage/state.ts";
 import { sendDiagnostic, type Diagnostic } from "./diagnostics.ts";
+import { Enrollment } from "./enrollment.ts";
+import { Frames } from "./frames.ts";
 
 type Action = "refresh" | "pair" | "connect";
+export type ConfirmAction = "pair" | "disconnect";
 export type DeviceStatus =
   | { phase: "ready" | "pairing" | "empty"; updateFirmware?: boolean }
   | { phase: "loading" | "unconfigured" | "disconnecting" | "disconnected" }
@@ -39,6 +40,7 @@ export class Device {
   private action?: Action;
   private active?: Operation;
   private diagnostic?: Operation;
+  private pendingConfirm?: ConfirmAction;
   status: DeviceStatus;
 
   constructor(private runtime: Runtime) {
@@ -81,9 +83,16 @@ export class Device {
       this.current && this.mode === "device" && !this.disconnected && this.lastFailure,
     );
   }
+  get pendingAction(): ConfirmAction | undefined {
+    return this.pendingConfirm;
+  }
 
   private save(): void {
-    this.runtime.storage.setItem(stateKey, JSON.stringify(this.state));
+    try {
+      this.runtime.storage.setItem(stateKey, JSON.stringify(this.state));
+    } catch {
+      // Local state persistence is best-effort; retries and disconnect cleanup must continue.
+    }
   }
 
   private schedule(delay: number): void {
@@ -310,11 +319,13 @@ export class Device {
   }
   pairAgain(): void {
     if (this.mode !== "device" || this.disconnected) return;
+    this.pendingConfirm = undefined;
     this.enrollment.cancel();
     this.request("pair");
   }
   disconnect(): void {
     if (this.state.connection === "disconnected") return;
+    this.pendingConfirm = undefined;
     this.state.connection = "disconnecting";
     this.status = { phase: "disconnecting" };
     this.action = undefined;
@@ -323,6 +334,30 @@ export class Device {
     this.cancelWork();
     this.schedule(1000);
     this.runtime.host.invalidate();
+  }
+  requestConfirm(action: ConfirmAction): void {
+    if (this.disconnected) return;
+    if (action === "pair" && this.mode !== "device") return;
+    this.pendingConfirm = action;
+    this.runtime.host.invalidate();
+  }
+  cancelConfirm(): void {
+    if (!this.pendingConfirm) return;
+    this.pendingConfirm = undefined;
+    this.runtime.host.invalidate();
+  }
+  confirmPending(): void {
+    const action = this.pendingConfirm;
+    if (!action) return;
+    this.pendingConfirm = undefined;
+    if (action === "disconnect") this.disconnect();
+    else this.pairAgain();
+  }
+  stop(): void {
+    this.pendingConfirm = undefined;
+    this.enrollment.cancel();
+    this.cancelWork();
+    this.active = undefined;
   }
   connect(): void {
     if (this.canConnect) this.request("connect");

@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { fixtures, serving } from "./servers/fixture.ts";
 import {
   configureDrawing,
   ForegroundHost,
@@ -11,10 +10,11 @@ import {
 } from "./host/foreground.ts";
 import { prepareArtifacts, requireImage, type Application } from "./host/native.ts";
 import { captureDevice } from "./host/preview.ts";
-import { main, requireMacOS, sha256, sourceFile, writeJSON } from "./system.ts";
 import { baselineFixture, stages } from "./host/stages.ts";
+import { fixtures, serving } from "./servers/fixture.ts";
 import { selectedServers, withServer } from "./servers/independent.ts";
 import { verifyServer } from "./servers/verify.ts";
+import { main, requireMacOS, sha256, sourceFile, writeJSON } from "./system.ts";
 
 class ProtocolHost extends ForegroundHost {
   readonly matches: Record<string, number> = {};

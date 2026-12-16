@@ -15,6 +15,7 @@ export class Operation {
     this.signal.throwIfAborted();
   }
   cancel(): void {
+    this.close();
     this.controller.abort();
   }
   close(): void {

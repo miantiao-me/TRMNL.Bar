@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { NativeHost, type Application } from "./native.ts";
 import { root, run, waitFor, writeJSON } from "../system.ts";
+import { NativeHost, type Application } from "./native.ts";
 
 export const foregroundArtifacts = join(root, "dist/foreground-verification");
 

@@ -9,7 +9,7 @@ export default defineConfig({
   plugins: [barArtifact()],
   build: {
     emptyOutDir: false,
-    target: "es2023",
+    target: "es2022",
     minify: false,
     rolldownOptions: {
       external: ["@noble/ciphers/aes.js", "@noble/ciphers/utils.js", "valibot"],
@@ -23,9 +23,21 @@ export default defineConfig({
     },
     lib: { entry: resolve(root, "src/index.ts"), formats: ["es"], fileName: "worker" },
   },
-  fmt: { ignorePatterns: ["AGENTS.md"] },
+  fmt: {
+    sortImports: { newlinesBetween: false },
+    sortTailwindcss: {},
+    ignorePatterns: ["dist/**", "AGENTS.md", "LICENSE"],
+  },
   lint: {
-    options: { typeAware: true, typeCheck: true },
+    plugins: ["unicorn", "typescript", "oxc", "react", "promise", "import", "jsx-a11y", "vitest"],
+    categories: { correctness: "error" },
+    rules: { "import/no-cycle": "error", "typescript/return-await": "error" },
+    options: {
+      typeAware: true,
+      typeCheck: true,
+      denyWarnings: true,
+      reportUnusedDisableDirectives: "error",
+    },
     ignorePatterns: ["dist/**"],
   },
   test: { include: ["src/**/*.test.ts", "scripts/**/*.test.ts"] },

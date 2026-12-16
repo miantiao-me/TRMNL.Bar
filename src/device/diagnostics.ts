@@ -1,9 +1,9 @@
 import type { Configuration } from "../config.ts";
-import type { Credentials } from "../storage/credentials.ts";
 import type { FailureCode } from "../errors.ts";
+import { Protocol } from "../protocol/client.ts";
 import type { Runtime } from "../runtime/host.ts";
 import type { Operation } from "../runtime/operation.ts";
-import { Protocol } from "../protocol/client.ts";
+import type { Credentials } from "../storage/credentials.ts";
 
 export type Diagnostic = "sent" | "failed" | "unavailable";
 

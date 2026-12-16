@@ -1,4 +1,4 @@
-<bar protocol-version="0" id="trmnl-bar" title="TRMNL" version="0.4.0" min-app-version="0.4.3"
+<bar protocol-version="0" id="trmnl-bar" title="TRMNL" version="0.4.1" min-app-version="0.4.7"
   description="Connect to a TRMNL server or mirror an existing device" category="productivity" icon="lucide:monitor"
   homepage="https://github.com/miantiao-me/TRMNL.Bar" license="Apache-2.0" widget="true" notch="true"
   pause-on-battery="true" open-mode="window" window-style="frameless" material="solid" refresh="1h">
@@ -48,7 +48,10 @@
       <locale lang="zh-Hans" label="全屏模式保持屏幕常亮" help="在全屏墨水屏模式下阻止显示器休眠。" />
     </input>
   </inputs>
-  <script apis="app auth battery clipboard crypto dialog image localStorage match-media screenshot share shell timers"><![CDATA[
+  <docs><![CDATA[Connect to trmnl.com or a self-hosted TRMNL server as a virtual device, or mirror an existing hardware device. Right-click TRMNL in the menu bar to refresh, check pairing details, toggle fullscreen desk mode, export the current screen, or disconnect.]]>
+    <locale lang="zh-Hans"><![CDATA[作为虚拟设备连接 trmnl.com 或自托管 TRMNL 服务端，或镜像现有硬件设备的当前画面。右键点击菜单栏中的 TRMNL 图标可刷新画面、查看配对信息、切换全屏墨水屏模式、导出当前画面或断开连接。]]></locale>
+  </docs>
+  <script apis="app auth battery clipboard crypto dialog image localStorage match-media screenshot share shell"><![CDATA[
 import * as v from "https://esm.sh/valibot@1.5.0?bundle&target=es2022";
 import { gcm } from "https://esm.sh/@noble/ciphers@2.4.0/aes.js?target=es2022";
 import { bytesToHex, hexToBytes } from "https://esm.sh/@noble/ciphers@2.4.0/utils.js?target=es2022";
@@ -117,221 +120,6 @@ function virtualDeviceId() {
 	bytes[0] = bytes[0] & 252 | 2;
 	return Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join(":").toUpperCase();
 }
-// src/storage/state.ts
-var stateKey = "trmnl:device:v1";
-var credentialKind = "trmnl-device-token-v1";
-var image = v.object({
-	src: v.pipe(v.string(), v.regex(/^metrix-image:\/\/[a-f0-9]{64}$/)),
-	width: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(4096)),
-	height: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(4096)),
-	format: v.literal("png")
-});
-var mode = v.optional(v.picklist(["device", "mirror"]), "device");
-var state = v.pipe(v.object({
-	version: v.literal(1),
-	generatedId: v.string(),
-	binding: v.string(),
-	mode,
-	connection: v.optional(v.picklist([
-		"connected",
-		"disconnecting",
-		"disconnected"
-	])),
-	disconnected: v.optional(v.boolean()),
-	needsToken: v.optional(v.boolean(), false),
-	model: v.picklist([
-		"",
-		"og",
-		"x"
-	]),
-	image: v.fallback(v.optional(image), void 0),
-	filename: v.string(),
-	nextPollAt: v.pipe(v.number(), v.finite()),
-	retryAt: v.optional(v.pipe(v.number(), v.finite()), 0),
-	friendlyId: v.string(),
-	waiting: v.optional(v.boolean(), false),
-	revision: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0)), 0)
-}), v.transform(({ disconnected, connection, ...fields }) => ({
-	...fields,
-	connection: connection ?? (disconnected ? "disconnecting" : "connected")
-})));
-var frameSchema = v.object({
-	revision: v.pipe(v.number(), v.integer(), v.minValue(1)),
-	nextPollAt: v.pipe(v.number(), v.finite()),
-	mode,
-	model: v.picklist(["og", "x"]),
-	imageURL: v.pipe(v.string(), v.minLength(1)),
-	filename: v.string(),
-	pairing: v.boolean(),
-	updateFirmware: v.boolean()
-});
-var credentialSchema = v.object({
-	kind: v.literal(credentialKind),
-	binding: v.string(),
-	token: v.string(),
-	key: v.optional(v.pipe(v.string(), v.regex(/^[a-f0-9]{64}$/)))
-});
-function parseJSON(text) {
-	try {
-		return JSON.parse(text);
-	} catch {
-		return;
-	}
-}
-function restore(storage, makeId) {
-	let raw = "";
-	try {
-		raw = storage.getItem("trmnl:device:v1") ?? "";
-	} catch {}
-	const result = v.safeParse(state, raw.length <= 16384 ? parseJSON(raw) : void 0);
-	return result.success ? result.output : {
-		version: 1,
-		generatedId: makeId(),
-		binding: "",
-		mode: "device",
-		connection: "connected",
-		needsToken: false,
-		model: "",
-		filename: "",
-		nextPollAt: 0,
-		retryAt: 0,
-		friendlyId: "",
-		waiting: false,
-		revision: 0
-	};
-}
-// src/storage/checkpoint.ts
-var frameKey = "trmnl:frame:v1";
-var sealedFrame = v.object({
-	nonce: v.pipe(v.string(), v.regex(/^[a-f0-9]{24}$/)),
-	data: v.pipe(v.string(), v.regex(/^(?:[a-f0-9]{2}){16,}$/))
-});
-var newKey = () => bytesToHex(crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(32)));
-var encoder = new TextEncoder();
-function seal(frame, key, binding) {
-	const nonce = crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(12));
-	const cipher = gcm(hexToBytes(key), nonce, encoder.encode(binding));
-	return JSON.stringify({
-		nonce: bytesToHex(nonce),
-		data: bytesToHex(cipher.encrypt(encoder.encode(JSON.stringify(frame))))
-	});
-}
-function open(raw, key, binding) {
-	try {
-		if (raw.length > 524288) return;
-		const parsed = v.safeParse(sealedFrame, parseJSON(raw));
-		if (!parsed.success) return;
-		const cipher = gcm(hexToBytes(key), hexToBytes(parsed.output.nonce), encoder.encode(binding));
-		const result = v.safeParse(frameSchema, parseJSON(new TextDecoder().decode(cipher.decrypt(hexToBytes(parsed.output.data)))));
-		return result.success ? result.output : void 0;
-	} catch {
-		return;
-	}
-}
-// src/storage/credentials.ts
-var Credentials = class {
-	host;
-	storage;
-	writing = Promise.resolve();
-	constructor(host, storage) {
-		this.host = host;
-		this.storage = storage;
-	}
-	async read(binding, operation) {
-		await operation.wait(this.writing);
-		const raw = this.raw().trim();
-		const value = parseJSON(raw);
-		const result = v.safeParse(credentialSchema, value);
-		if (result.success) {
-			const credential = result.output;
-			if (credential.binding !== binding) return this.empty(binding);
-			return {
-				...credential,
-				frame: credential.key ? open(this.storage.getItem("trmnl:frame:v1") ?? "", credential.key, binding) : void 0
-			};
-		}
-		if (!raw || v.is(v.object({ kind: v.literal("trmnl-device-token-v1") }), value)) return this.empty(binding);
-		return this.save(binding, raw, operation);
-	}
-	async save(binding, token, operation) {
-		if (/[\r\n]/.test(token)) throw new DeviceError("credentials");
-		return this.write(async () => {
-			const raw = this.raw();
-			const current = v.safeParse(credentialSchema, parseJSON(raw));
-			const credential = {
-				kind: credentialKind,
-				binding,
-				token,
-				key: (current.success && current.output.binding === binding ? current.output.key : void 0) ?? newKey()
-			};
-			const encoded = JSON.stringify(credential);
-			if (raw !== encoded) await this.host.setSecret("access_token", encoded);
-			return credential;
-		}, operation);
-	}
-	async checkpoint(credential, frame, operation) {
-		const { binding, token } = credential;
-		const key = credential.key ?? (await this.save(binding, token, operation)).key;
-		operation.check();
-		this.storage.setItem(frameKey, seal(frame, key, binding));
-	}
-	async clear(operation) {
-		await this.write(async () => {
-			await this.host.deleteSecret("access_token");
-			operation.check();
-			this.storage.removeItem(frameKey);
-		}, operation);
-	}
-	raw() {
-		try {
-			return this.host.secret("access_token");
-		} catch {
-			return "";
-		}
-	}
-	empty(binding) {
-		return {
-			kind: credentialKind,
-			binding,
-			token: ""
-		};
-	}
-	write(action, operation) {
-		const task = this.writing.then(() => {
-			operation.check();
-			return action();
-		});
-		this.writing = task.catch(() => {});
-		return operation.wait(task, "credentials");
-	}
-};
-// src/runtime/operation.ts
-var Operation = class {
-	controller = new AbortController();
-	signal = this.controller.signal;
-	aborted = new Promise((_, reject) => {
-		this.signal.addEventListener("abort", () => reject(this.signal.reason), { once: true });
-	});
-	timer = setTimeout(() => this.controller.abort(new DOMException("Timed out", "TimeoutError")), 12e3);
-	check() {
-		this.signal.throwIfAborted();
-	}
-	cancel() {
-		this.controller.abort();
-	}
-	close() {
-		clearTimeout(this.timer);
-	}
-	async wait(task, code) {
-		try {
-			return await Promise.race([task, this.aborted]);
-		} catch (error) {
-			throw code ? failure(error, code) : error;
-		} finally {
-			this.check();
-		}
-	}
-};
 // src/protocol/transport.ts
 var firmwareVersion = "1.6.0";
 var redirects = [
@@ -525,6 +313,243 @@ var Protocol = class {
 		if (!ok) throw new DeviceError("network");
 	}
 };
+// src/runtime/operation.ts
+var Operation = class {
+	controller = new AbortController();
+	signal = this.controller.signal;
+	aborted = new Promise((_, reject) => {
+		this.signal.addEventListener("abort", () => reject(this.signal.reason), { once: true });
+	});
+	timer = setTimeout(() => this.controller.abort(new DOMException("Timed out", "TimeoutError")), 12e3);
+	check() {
+		this.signal.throwIfAborted();
+	}
+	cancel() {
+		this.close();
+		this.controller.abort();
+	}
+	close() {
+		clearTimeout(this.timer);
+	}
+	async wait(task, code) {
+		try {
+			return await Promise.race([task, this.aborted]);
+		} catch (error) {
+			throw code ? failure(error, code) : error;
+		} finally {
+			this.check();
+		}
+	}
+};
+// src/storage/state.ts
+var stateKey = "trmnl:device:v1";
+var credentialKind = "trmnl-device-token-v1";
+var image = v.object({
+	src: v.pipe(v.string(), v.regex(/^metrix-image:\/\/[a-f0-9]{64}$/)),
+	width: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(4096)),
+	height: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(4096)),
+	format: v.literal("png")
+});
+var mode = v.optional(v.picklist(["device", "mirror"]), "device");
+var state = v.pipe(v.object({
+	version: v.literal(1),
+	generatedId: v.string(),
+	binding: v.string(),
+	mode,
+	connection: v.optional(v.picklist([
+		"connected",
+		"disconnecting",
+		"disconnected"
+	])),
+	disconnected: v.optional(v.boolean()),
+	needsToken: v.optional(v.boolean(), false),
+	model: v.picklist([
+		"",
+		"og",
+		"x"
+	]),
+	image: v.fallback(v.optional(image), void 0),
+	filename: v.string(),
+	nextPollAt: v.pipe(v.number(), v.finite()),
+	retryAt: v.optional(v.pipe(v.number(), v.finite()), 0),
+	friendlyId: v.string(),
+	waiting: v.optional(v.boolean(), false),
+	revision: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0)), 0)
+}), v.transform(({ disconnected, connection, ...fields }) => ({
+	...fields,
+	connection: connection ?? (disconnected ? "disconnecting" : "connected")
+})));
+var frameSchema = v.object({
+	revision: v.pipe(v.number(), v.integer(), v.minValue(1)),
+	nextPollAt: v.pipe(v.number(), v.finite()),
+	mode,
+	model: v.picklist(["og", "x"]),
+	imageURL: v.pipe(v.string(), v.minLength(1)),
+	filename: v.string(),
+	pairing: v.boolean(),
+	updateFirmware: v.boolean()
+});
+var credentialSchema = v.object({
+	kind: v.literal(credentialKind),
+	binding: v.string(),
+	token: v.string(),
+	key: v.optional(v.pipe(v.string(), v.regex(/^[a-f0-9]{64}$/)))
+});
+function parseJSON(text) {
+	try {
+		return JSON.parse(text);
+	} catch {
+		return;
+	}
+}
+function restore(storage, makeId) {
+	let raw = "";
+	try {
+		raw = storage.getItem("trmnl:device:v1") ?? "";
+	} catch {}
+	const result = v.safeParse(state, raw.length <= 16384 ? parseJSON(raw) : void 0);
+	return result.success ? result.output : {
+		version: 1,
+		generatedId: makeId(),
+		binding: "",
+		mode: "device",
+		connection: "connected",
+		needsToken: false,
+		model: "",
+		filename: "",
+		nextPollAt: 0,
+		retryAt: 0,
+		friendlyId: "",
+		waiting: false,
+		revision: 0
+	};
+}
+// src/storage/checkpoint.ts
+var frameKey = "trmnl:frame:v1";
+var sealedFrame = v.object({
+	nonce: v.pipe(v.string(), v.regex(/^[a-f0-9]{24}$/)),
+	data: v.pipe(v.string(), v.regex(/^(?:[a-f0-9]{2}){16,}$/))
+});
+var newKey = () => bytesToHex(crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(32)));
+var encoder = new TextEncoder();
+function seal(frame, key, binding) {
+	const nonce = crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(12));
+	const cipher = gcm(hexToBytes(key), nonce, encoder.encode(binding));
+	return JSON.stringify({
+		nonce: bytesToHex(nonce),
+		data: bytesToHex(cipher.encrypt(encoder.encode(JSON.stringify(frame))))
+	});
+}
+function open(raw, key, binding) {
+	try {
+		if (raw.length > 524288) return;
+		const parsed = v.safeParse(sealedFrame, parseJSON(raw));
+		if (!parsed.success) return;
+		const cipher = gcm(hexToBytes(key), hexToBytes(parsed.output.nonce), encoder.encode(binding));
+		const result = v.safeParse(frameSchema, parseJSON(new TextDecoder().decode(cipher.decrypt(hexToBytes(parsed.output.data)))));
+		return result.success ? result.output : void 0;
+	} catch {
+		return;
+	}
+}
+// src/storage/credentials.ts
+var Credentials = class {
+	host;
+	storage;
+	writing = Promise.resolve();
+	constructor(host, storage) {
+		this.host = host;
+		this.storage = storage;
+	}
+	async read(binding, operation) {
+		await operation.wait(this.writing);
+		const raw = this.raw().trim();
+		const value = parseJSON(raw);
+		const result = v.safeParse(credentialSchema, value);
+		if (result.success) {
+			const credential = result.output;
+			if (credential.binding !== binding) return this.empty(binding);
+			let savedFrame = "";
+			try {
+				savedFrame = this.storage.getItem("trmnl:frame:v1") ?? "";
+			} catch {}
+			return {
+				...credential,
+				frame: credential.key ? open(savedFrame, credential.key, binding) : void 0
+			};
+		}
+		if (!raw || v.is(v.object({ kind: v.literal("trmnl-device-token-v1") }), value)) return this.empty(binding);
+		return this.save(binding, raw, operation);
+	}
+	async save(binding, token, operation) {
+		if (/[\r\n]/.test(token)) throw new DeviceError("credentials");
+		return this.write(async () => {
+			const raw = this.raw();
+			const current = v.safeParse(credentialSchema, parseJSON(raw));
+			const credential = {
+				kind: credentialKind,
+				binding,
+				token,
+				key: (current.success && current.output.binding === binding ? current.output.key : void 0) ?? newKey()
+			};
+			const encoded = JSON.stringify(credential);
+			if (raw !== encoded) await this.host.setSecret("access_token", encoded);
+			return credential;
+		}, operation);
+	}
+	async checkpoint(credential, frame, operation) {
+		const { binding, token } = credential;
+		const key = credential.key ?? (await this.save(binding, token, operation)).key;
+		operation.check();
+		try {
+			this.storage.setItem(frameKey, seal(frame, key, binding));
+		} catch {}
+	}
+	async clear(operation) {
+		await this.write(async () => {
+			await this.host.deleteSecret("access_token");
+			operation.check();
+			try {
+				this.storage.removeItem(frameKey);
+			} catch {}
+		}, operation);
+	}
+	raw() {
+		try {
+			return this.host.secret("access_token");
+		} catch {
+			return "";
+		}
+	}
+	empty(binding) {
+		return {
+			kind: credentialKind,
+			binding,
+			token: ""
+		};
+	}
+	write(action, operation) {
+		const task = this.writing.then(() => {
+			operation.check();
+			return action();
+		});
+		this.writing = task.catch(() => {});
+		return operation.wait(task, "credentials");
+	}
+};
+// src/device/diagnostics.ts
+async function sendDiagnostic(runtime, credentials, config, code, operation) {
+	try {
+		const credential = await operation.wait(credentials.read(config.binding, operation));
+		if (!credential.token) return "unavailable";
+		await operation.wait(new Protocol(config, runtime.request, runtime.now, operation.signal).log(credential.token, code));
+		return "sent";
+	} catch {
+		return "failed";
+	} finally {
+		operation.close();
+	}
+}
 // src/device/enrollment.ts
 var Enrollment = class {
 	runtime;
@@ -641,19 +666,6 @@ var Frames = class {
 		return applied;
 	}
 };
-// src/device/diagnostics.ts
-async function sendDiagnostic(runtime, credentials, config, code, operation) {
-	try {
-		const credential = await operation.wait(credentials.read(config.binding, operation));
-		if (!credential.token) return "unavailable";
-		await operation.wait(new Protocol(config, runtime.request, runtime.now, operation.signal).log(credential.token, code));
-		return "sent";
-	} catch {
-		return "failed";
-	} finally {
-		operation.close();
-	}
-}
 // src/device/controller.ts
 function screenStatus(mode, waiting, updateFirmware) {
 	return {
@@ -680,6 +692,7 @@ var Device = class {
 	action;
 	active;
 	diagnostic;
+	pendingConfirm;
 	status;
 	constructor(runtime) {
 		this.runtime = runtime;
@@ -719,8 +732,13 @@ var Device = class {
 	get canSendDiagnostic() {
 		return Boolean(this.current && this.mode === "device" && !this.disconnected && this.lastFailure);
 	}
+	get pendingAction() {
+		return this.pendingConfirm;
+	}
 	save() {
-		this.runtime.storage.setItem(stateKey, JSON.stringify(this.state));
+		try {
+			this.runtime.storage.setItem(stateKey, JSON.stringify(this.state));
+		} catch {}
 	}
 	schedule(delay) {
 		this.runtime.host.schedule(Math.min(864e5, Math.max(1e3, Math.round(delay))));
@@ -902,11 +920,13 @@ var Device = class {
 	}
 	pairAgain() {
 		if (this.mode !== "device" || this.disconnected) return;
+		this.pendingConfirm = void 0;
 		this.enrollment.cancel();
 		this.request("pair");
 	}
 	disconnect() {
 		if (this.state.connection === "disconnected") return;
+		this.pendingConfirm = void 0;
 		this.state.connection = "disconnecting";
 		this.status = { phase: "disconnecting" };
 		this.action = void 0;
@@ -915,6 +935,30 @@ var Device = class {
 		this.cancelWork();
 		this.schedule(1e3);
 		this.runtime.host.invalidate();
+	}
+	requestConfirm(action) {
+		if (this.disconnected) return;
+		if (action === "pair" && this.mode !== "device") return;
+		this.pendingConfirm = action;
+		this.runtime.host.invalidate();
+	}
+	cancelConfirm() {
+		if (!this.pendingConfirm) return;
+		this.pendingConfirm = void 0;
+		this.runtime.host.invalidate();
+	}
+	confirmPending() {
+		const action = this.pendingConfirm;
+		if (!action) return;
+		this.pendingConfirm = void 0;
+		if (action === "disconnect") this.disconnect();
+		else this.pairAgain();
+	}
+	stop() {
+		this.pendingConfirm = void 0;
+		this.enrollment.cancel();
+		this.cancelWork();
+		this.active = void 0;
 	}
 	connect() {
 		if (this.canConnect) this.request("connect");
@@ -940,6 +984,8 @@ var english = {
 	actions: {
 		refresh: "Refresh",
 		open: "Open panel",
+		settings: "Open settings",
+		cancel: "Cancel",
 		exportError: "Could not export the screen",
 		server: "Open TRMNL server",
 		connect: "Connect",
@@ -980,6 +1026,15 @@ var english = {
 		failed: "Unable to send diagnostics",
 		unavailable: "Pair the device to send diagnostics"
 	},
+	confirm: {
+		disconnectTitle: "Disconnect from TRMNL?",
+		disconnectDevice: "This clears the current screen and removes the saved device token until you choose Connect again.",
+		disconnectMirror: "This clears the current screen and removes the saved Device API Key. You will need to enter it again in settings to reconnect.",
+		disconnectAction: "Disconnect",
+		pairTitle: "Pair this device again?",
+		pairBody: "This clears the current device token and starts a new pairing session with your TRMNL server.",
+		pairAction: "Pair again"
+	},
 	frameHint: "Open the TRMNL menu for connection and pairing details.",
 	firmware: "No firmware update needed",
 	allowImageOrigin: (origin) => `Allow image access from ${origin}`,
@@ -990,6 +1045,8 @@ var simplifiedChinese = {
 	actions: {
 		refresh: "刷新画面",
 		open: "打开面板",
+		settings: "打开设置",
+		cancel: "取消",
 		exportError: "无法导出当前画面",
 		server: "打开服务端",
 		connect: "连接",
@@ -1030,6 +1087,15 @@ var simplifiedChinese = {
 		failed: "诊断发送失败",
 		unavailable: "配对后才能发送诊断"
 	},
+	confirm: {
+		disconnectTitle: "确认断开 TRMNL 连接？",
+		disconnectDevice: "断开后会清除当前画面并删除本地保存的设备令牌，直到你再次点击「连接」。",
+		disconnectMirror: "断开后会清除当前画面并删除已保存的 Device API Key，重新连接时需要在设置中重新填写。",
+		disconnectAction: "确认断开",
+		pairTitle: "确认重新配对？",
+		pairBody: "重新配对会清除当前设备令牌，并与服务端重新发起配对流程。",
+		pairAction: "确认重新配对"
+	},
 	frameHint: "在 TRMNL 菜单中查看连接和配对信息。",
 	firmware: "无需更新固件",
 	allowImageOrigin: (origin) => `请授权图片来源 ${origin}`,
@@ -1037,7 +1103,7 @@ var simplifiedChinese = {
 	pairingCode: (code) => `配对码 ${code}`
 };
 function messagesFor(language) {
-	return language && /^zh(?:$|-(?:hans|cn|sg)(?:-|$))/i.test(language) ? simplifiedChinese : english;
+	return language && /^zh(?:$|[-_](?:hans|cn|sg)(?:[-_]|$))/i.test(language.trim()) ? simplifiedChinese : english;
 }
 function statusMessage(status, messages = english) {
 	if (status.phase === "error") {
@@ -1050,6 +1116,28 @@ function statusMessage(status, messages = english) {
 }
 // src/ui/view.ts
 var iconifyName = /^(?:iconify:)?[a-z0-9-]+:[a-z0-9-]+$/;
+var appearance;
+var onAppearanceChange = () => {
+	if (typeof $metrix !== "undefined") $metrix.invalidate();
+};
+function prefersDark() {
+	const media = globalThis.matchMedia;
+	if (!media) {
+		disposeAppearance();
+		return false;
+	}
+	const query = media("(prefers-color-scheme: dark)");
+	if (query !== appearance) {
+		appearance?.removeEventListener?.("change", onAppearanceChange);
+		appearance = query;
+		appearance.addEventListener?.("change", onAppearanceChange);
+	}
+	return Boolean(appearance.matches);
+}
+function disposeAppearance() {
+	appearance?.removeEventListener?.("change", onAppearanceChange);
+	appearance = void 0;
+}
 function actions(device, labels, options) {
 	const server = {
 		label: labels.server,
@@ -1063,6 +1151,10 @@ function actions(device, labels, options) {
 		label: labels.retryDisconnect,
 		onClick: () => device.disconnect()
 	}, server];
+	const requestConfirm = (action) => {
+		device.requestConfirm(action);
+		options.onOpenPanel?.();
+	};
 	const hasFrame = Boolean(device.image);
 	const frameActions = [];
 	if (options.onToggleFullScreen) frameActions.push({
@@ -1083,18 +1175,18 @@ function actions(device, labels, options) {
 	});
 	return [
 		{
-			label: "Refresh",
+			label: labels.refresh,
 			onClick: () => device.refresh()
 		},
 		...frameActions.length ? [{ separator: true }, ...frameActions] : [],
 		...device.mode === "device" ? [{
 			label: labels.pair,
-			onClick: () => device.pairAgain()
+			onClick: () => requestConfirm("pair")
 		}] : [],
 		server,
 		{
 			label: labels.disconnect,
-			onClick: () => device.disconnect()
+			onClick: () => requestConfirm("disconnect")
 		},
 		...device.canSendDiagnostic ? [{
 			label: labels.diagnose,
@@ -1102,16 +1194,16 @@ function actions(device, labels, options) {
 		}] : []
 	];
 }
-var appearance = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
-appearance?.addEventListener?.("change", () => $metrix.invalidate());
-function waitingPanel(title, hint) {
-	const dark = appearance?.matches;
+function waitingPanel(title, hint, settingsLabel, onOpenSettings) {
+	const dark = prefersDark();
 	const ink = dark ? "#f7f5f0" : "#24231f";
+	const accent = dark ? "#ff965b" : "#ac420e";
 	return {
 		type: "Column",
 		props: {
 			fill: true,
 			center: true,
+			dragWindow: true,
 			background: dark ? "#191917" : "#f7f5f0",
 			padding: 24
 		},
@@ -1127,7 +1219,7 @@ function waitingPanel(title, hint) {
 						props: {
 							width: 9,
 							height: 9,
-							background: dark ? "#ff965b" : "#ac420e"
+							background: accent
 						}
 					}, {
 						type: "Text",
@@ -1165,13 +1257,196 @@ function waitingPanel(title, hint) {
 						fontSize: 14,
 						wrap: true
 					}
+				},
+				...onOpenSettings ? [{
+					type: "Row",
+					props: { tw: "pt-2" },
+					children: [{
+						type: "ButtonBase",
+						props: {
+							label: settingsLabel,
+							height: 36,
+							paddingX: 14,
+							radius: 6,
+							gap: 8,
+							background: dark ? "#272622" : "#ece8df",
+							borderWidth: 1,
+							borderColor: dark ? "#ffffff2e" : "#24231f33",
+							focusRingColor: accent,
+							hover: { background: dark ? "#33312c" : "#e1dcd0" },
+							pressed: { background: dark ? "#3d3b35" : "#d6d0c1" },
+							tw: "flex-row items-center cursor-pointer",
+							onClick: onOpenSettings
+						},
+						children: [{
+							type: "Icon",
+							props: {
+								name: "ri:settings-3-line",
+								width: 16,
+								height: 16,
+								textColor: accent
+							}
+						}, {
+							type: "Text",
+							props: {
+								text: settingsLabel,
+								fontSize: 13,
+								fontWeight: 600,
+								textColor: ink
+							}
+						}]
+					}]
+				}] : []
+			]
+		}]
+	};
+}
+function confirmOverlay(action, mode, messages, onCancel, onConfirm) {
+	const dark = prefersDark();
+	const surface = dark ? "#191917" : "#f7f5f0";
+	const ink = dark ? "#f7f5f0" : "#24231f";
+	const muted = dark ? "#c2bfb6" : "#5a584e";
+	const border = dark ? "#ffffff2e" : "#24231f33";
+	const danger = dark ? "#d92d20" : "#b42318";
+	const dangerHover = dark ? "#e04034" : "#991b1b";
+	const dangerPressed = dark ? "#b42318" : "#7f1d1d";
+	const title = action === "disconnect" ? messages.confirm.disconnectTitle : messages.confirm.pairTitle;
+	const body = action === "disconnect" ? mode === "mirror" ? messages.confirm.disconnectMirror : messages.confirm.disconnectDevice : messages.confirm.pairBody;
+	const confirmLabel = action === "disconnect" ? messages.confirm.disconnectAction : messages.confirm.pairAction;
+	return {
+		type: "Column",
+		props: {
+			key: `confirm-${action}`,
+			absolute: true,
+			fill: true,
+			center: true,
+			padding: 24,
+			background: dark ? "#000000b3" : "#24231f66",
+			onClick: onCancel
+		},
+		children: [{
+			type: "Column",
+			props: {
+				tw: "w-full max-w-[420px] gap-4",
+				padding: 24,
+				radius: 10,
+				background: surface,
+				borderWidth: 1,
+				borderColor: border
+			},
+			children: [
+				{
+					type: "Row",
+					props: { tw: "items-center gap-2" },
+					children: [{
+						type: "Box",
+						props: {
+							width: 9,
+							height: 9,
+							background: danger
+						}
+					}, {
+						type: "Text",
+						props: {
+							text: "TRMNL",
+							letterSpacing: 2,
+							fontSize: 13,
+							fontWeight: 600,
+							textColor: ink
+						}
+					}]
+				},
+				{
+					type: "Box",
+					props: {
+						height: 1,
+						fillWidth: true,
+						background: border
+					}
+				},
+				{
+					type: "Text",
+					props: {
+						text: title,
+						fontSize: 19,
+						fontWeight: 600,
+						textColor: ink,
+						wrap: true
+					}
+				},
+				{
+					type: "Text",
+					props: {
+						text: body,
+						fontSize: 13,
+						textColor: muted,
+						wrap: true
+					}
+				},
+				{
+					type: "Row",
+					props: { tw: "justify-end gap-2.5 pt-2" },
+					children: [{
+						type: "ButtonBase",
+						props: {
+							key: "confirm-cancel",
+							label: messages.actions.cancel,
+							autoFocus: true,
+							height: 36,
+							paddingX: 16,
+							radius: 6,
+							background: dark ? "#272622" : "#ece8df",
+							borderWidth: 1,
+							borderColor: border,
+							focusRingColor: ink,
+							hover: { background: dark ? "#33312c" : "#e1dcd0" },
+							pressed: { background: dark ? "#3d3b35" : "#d6d0c1" },
+							tw: "items-center justify-center cursor-pointer",
+							onClick: onCancel
+						},
+						children: [{
+							type: "Text",
+							props: {
+								text: messages.actions.cancel,
+								fontSize: 13,
+								fontWeight: 600,
+								textColor: ink
+							}
+						}]
+					}, {
+						type: "ButtonBase",
+						props: {
+							key: "confirm-submit",
+							label: confirmLabel,
+							height: 36,
+							paddingX: 16,
+							radius: 6,
+							background: danger,
+							focusRingColor: danger,
+							focusRingOffset: 2,
+							hover: { background: dangerHover },
+							pressed: { background: dangerPressed },
+							tw: "items-center justify-center cursor-pointer",
+							onClick: onConfirm
+						},
+						children: [{
+							type: "Text",
+							props: {
+								text: confirmLabel,
+								fontSize: 13,
+								fontWeight: 600,
+								textColor: "#ffffff"
+							}
+						}]
+					}]
 				}
 			]
 		}]
 	};
 }
 function renderDevice(device, options = {}) {
-	const { trayIcon, platform, language, openMode, isFullScreen } = options;
+	const { trayIcon, language, openMode, isFullScreen } = options;
+	const platform = options.platform ?? (typeof $metrix !== "undefined" ? $metrix.platform : void 0);
 	const icon = typeof trayIcon === "string" ? trayIcon.trim() : "";
 	const title = icon && !iconifyName.test(icon) ? icon : "";
 	const image = device.image;
@@ -1212,8 +1487,12 @@ function renderDevice(device, options = {}) {
 		};
 	};
 	const windows = platform === "windows";
-	const fitWindow = (isFullScreen ?? openMode === "fullscreen") || openMode === "window";
-	const panelChildren = image ? [fitWindow ? {
+	const onOpenSettings = options.onOpenSettings ?? (typeof $metrix !== "undefined" && typeof $metrix.settings?.open === "function" ? () => {
+		$metrix.settings?.open({ section: "inputs" }).catch(() => {});
+	} : void 0);
+	const deskMode = isFullScreen ?? openMode === "fullscreen";
+	const fitWindow = deskMode || openMode === "window";
+	const basePanelChildren = image ? [fitWindow ? {
 		type: "Image",
 		props: {
 			src: image.src,
@@ -1233,7 +1512,13 @@ function renderDevice(device, options = {}) {
 			marginLeft: -width / 2,
 			marginTop: -height / 2
 		}
-	}] : [waitingPanel(device.phase === "error" ? messages.errors.image : message || messages.status.empty, messages.frameHint)];
+	}] : [waitingPanel(device.phase === "error" ? messages.errors.image : message || messages.status.empty, messages.frameHint, messages.actions.settings, onOpenSettings)];
+	const pendingAction = device.pendingAction;
+	const panelChildren = pendingAction ? [...basePanelChildren, confirmOverlay(pendingAction, device.mode, messages, () => device.cancelConfirm(), () => device.confirmPending())] : basePanelChildren;
+	const panelShortcuts = {};
+	if (pendingAction) panelShortcuts.Escape = () => device.cancelConfirm();
+	else if (deskMode && options.onToggleFullScreen) panelShortcuts.Escape = options.onToggleFullScreen;
+	const hasShortcuts = Object.keys(panelShortcuts).length > 0;
 	function notchButton(name, label, onClick, disabled = false) {
 		return {
 			type: "ButtonBase",
@@ -1246,6 +1531,8 @@ function renderDevice(device, options = {}) {
 				height: 32,
 				radius: 8,
 				center: true,
+				focusRingColor: "#ffffff",
+				...disabled ? { opacity: .4 } : {},
 				tw: disabled ? "bg-[#ffffff1a]" : "cursor-pointer bg-[#ffffff1a] hover:bg-[#ffffff30] active:bg-[#ffffff40] focus-visible:bg-[#ffffff40]"
 			},
 			children: [{
@@ -1259,6 +1546,8 @@ function renderDevice(device, options = {}) {
 			}]
 		};
 	}
+	const statusAccent = device.phase === "error" || device.phase === "unconfigured" ? "#ff965b" : device.disconnected ? "#a3a3a3" : device.phase === "ready" ? "#34d399" : "#f7f5f0";
+	const trailingIcon = device.phase === "error" || device.phase === "unconfigured" ? "ri:error-warning-line" : device.disconnected ? "ri:cloud-off-line" : device.phase === "pairing" ? "ri:key-2-line" : device.phase === "ready" ? device.mode === "mirror" ? "ri:eye-line" : "ri:checkbox-circle-line" : "ri:time-line";
 	const notchExpanded = {
 		type: "Themed",
 		props: {
@@ -1306,8 +1595,41 @@ function renderDevice(device, options = {}) {
 			...options.onOpenPanel ? [notchButton("ri:window-line", messages.actions.open, options.onOpenPanel)] : []
 		]
 	};
+	const notch = {
+		minimal: {
+			type: "Icon",
+			props: {
+				name: dashboardIcon,
+				width: 15,
+				height: 15,
+				textColor: device.phase === "error" || device.phase === "unconfigured" ? "#ff965b" : "#ffffff"
+			}
+		},
+		compact: {
+			leading: {
+				type: "Icon",
+				props: {
+					name: dashboardIcon,
+					width: 14,
+					height: 14,
+					textColor: "#ffffff"
+				}
+			},
+			trailing: {
+				type: "Icon",
+				props: {
+					name: trailingIcon,
+					width: 14,
+					height: 14,
+					textColor: statusAccent
+				}
+			}
+		},
+		expanded: notchExpanded
+	};
 	return {
 		tray: {
+			hideDefaultRefresh: true,
 			...title ? {
 				title,
 				icon: platform === "darwin" ? null : dashboardIcon
@@ -1324,6 +1646,11 @@ function renderDevice(device, options = {}) {
 				fill: true,
 				safeArea: !fitWindow,
 				clip: true,
+				...!deskMode ? { dragWindow: true } : {},
+				...hasShortcuts ? {
+					focusable: true,
+					shortcuts: panelShortcuts
+				} : {},
 				...fitWindow && image ? {
 					background: "#ffffff",
 					padding: 0
@@ -1331,27 +1658,7 @@ function renderDevice(device, options = {}) {
 			},
 			children: panelChildren
 		},
-		notch: {
-			...message ? { compact: {
-				leading: {
-					type: "Icon",
-					props: {
-						name: dashboardIcon,
-						width: 13,
-						height: 13,
-						textColor: "#ffffff"
-					}
-				},
-				trailing: {
-					type: "Text",
-					props: {
-						text: message,
-						tw: "text-[11px] text-[#ffffffcc] truncate"
-					}
-				}
-			} } : {},
-			expanded: notchExpanded
-		},
+		...platform === "linux" ? {} : { notch },
 		widget: {
 			small: widget(windows ? 250 : 150),
 			medium: widget(windows ? 150 : 250),
@@ -1466,7 +1773,7 @@ var src_default = {
 	async event(name, payload) {
 		if (name === "lifecycle") {
 			if (payload?.type === "start") {
-				if (await $metrix.caniuse("app.locale")) language = await $metrix.system("app.locale");
+				if (await $metrix.caniuse("app.locale").catch(() => false)) language = await $metrix.system("app.locale").catch(() => void 0);
 				const [fs, wake, save, share, screenshot, copy] = await Promise.all([
 					$metrix.caniuse("panel.setFullScreen").catch(() => false),
 					$metrix.caniuse("power.keepAwake").catch(() => false),
@@ -1483,6 +1790,10 @@ var src_default = {
 				return;
 			}
 			if (payload?.type === "stop" || payload?.type === "collapse") {
+				if (payload.type === "stop") {
+					device.stop();
+					disposeAppearance();
+				} else device.cancelConfirm();
 				watchWindow(false);
 				isFullScreen = false;
 				await syncWakeLock();
@@ -1512,6 +1823,9 @@ var src_default = {
 			isFullScreen,
 			onOpenPanel: $metrix.panel?.open ? () => {
 				$metrix.panel?.open?.().catch(() => {});
+			} : void 0,
+			onOpenSettings: $metrix.settings?.open ? () => {
+				$metrix.settings?.open({ section: "inputs" }).catch(() => {});
 			} : void 0,
 			onToggleFullScreen: support.fullScreen ? () => toggleFullScreen() : void 0,
 			onSaveFrame: support.saveDialog ? () => exportFrame("save") : void 0,

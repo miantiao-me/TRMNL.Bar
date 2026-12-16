@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { fixtures, key, requestCount, serving, type Fixture } from "./servers/fixture.ts";
 import { configureDrawing, ForegroundHost, gpuFrames, unlockedDesktop } from "./host/foreground.ts";
 import {
   NativeHost,
@@ -13,6 +12,7 @@ import {
 } from "./host/native.ts";
 import { captureDevice } from "./host/preview.ts";
 import { pressTray } from "./host/tray.ts";
+import { fixtures, key, requestCount, serving, type Fixture } from "./servers/fixture.ts";
 import { main, requireMacOS, root, waitFor, writeJSON } from "./system.ts";
 
 const artifacts = join(root, "dist/mirror-verification");
