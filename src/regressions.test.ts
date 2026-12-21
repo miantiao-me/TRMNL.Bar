@@ -336,8 +336,8 @@ describe("Storage and locale fault tolerance + UI/manifest contracts", () => {
       fileURLToPath(new URL("../build/TRMNL.bar.xml", import.meta.url)),
       "utf8",
     );
-    expect(xml).toContain('version="0.4.1"');
-    expect(xml).toContain('min-app-version="0.4.7"');
+    expect(xml).toContain('version="0.4.2"');
+    expect(xml).toContain('min-app-version="0.6.0"');
     expect(xml).toContain("<docs>");
     expect(xml).toContain('<locale lang="zh-Hans"><![CDATA[');
   });

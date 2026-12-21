@@ -17,7 +17,7 @@ View [TRMNL](https://trmnl.com/) screens right on your desktop in [Metrix.Bar](h
 
 ## Install & Connect
 
-1. Requires **Metrix.Bar 0.4.7+**. Download [TRMNL.bar](dist/TRMNL.bar?raw=1), choose **Import .bar…** in [Metrix.Bar](https://metrix.bar/), and select the file.
+1. Requires **Metrix.Bar 0.6.0+**. Download [TRMNL.bar](dist/TRMNL.bar?raw=1), choose **Import .bar…** in [Metrix.Bar](https://metrix.bar/), and select the file.
 2. Open the dashboard settings and configure **Server URL** (defaults to `https://trmnl.com`; for self-hosted servers, use the base URL including any path prefix such as `https://example.com/trmnl/`).
 3. Choose a mode:
    - **Device**: Follows your server’s playlist. Leave **Device ID** blank to generate a stable virtual ID (or enter an already-registered ID), and leave **Device token** blank for automatic pairing. If your server requires registration, right-click the TRMNL menu bar item to view the device ID and pairing code. On `trmnl.com`, follow your account’s BYOD registration steps.

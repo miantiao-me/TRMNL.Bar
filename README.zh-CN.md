@@ -17,7 +17,7 @@
 
 ## 安装与连接
 
-1. 需要 **Metrix.Bar 0.4.7+**。下载 [TRMNL.bar](dist/TRMNL.bar?raw=1)，在 [Metrix.Bar](https://metrix.bar/) 中选择「导入 .bar…」并打开文件。
+1. 需要 **Metrix.Bar 0.6.0+**。下载 [TRMNL.bar](dist/TRMNL.bar?raw=1)，在 [Metrix.Bar](https://metrix.bar/) 中选择「导入 .bar…」并打开文件。
 2. 打开看板设置，填写 **服务端地址**（默认 `https://trmnl.com`；使用自托管服务时填写基础地址，可含部署路径前缀，例如 `https://example.com/trmnl/`）。
 3. 选择运行模式：
    - **设备模式**：按服务端播放列表轮播。**设备 ID** 留空会自动生成稳定的虚拟 ID（也可填已登记 ID），**设备令牌** 留空会自动配对。需要登记时，右键点击菜单栏中的 TRMNL 图标即可查看设备 ID 和配对码；连接 `trmnl.com` 时按账号提示完成 BYOD 登记。
