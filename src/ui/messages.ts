@@ -20,6 +20,7 @@ const english = {
     copyFrame: "Copy current frame",
     shareFrame: "Share current frame…",
   },
+  widgetSetup: "Setup required",
   status: {
     connected: "Connected",
     mirror: "Mirroring",
@@ -87,6 +88,7 @@ const simplifiedChinese: Messages = {
     copyFrame: "复制当前画面",
     shareFrame: "系统分享当前画面…",
   },
+  widgetSetup: "请完成设置",
   status: {
     connected: "已连接",
     mirror: "镜像中",

@@ -1,4 +1,4 @@
-<bar protocol-version="0" id="trmnl-bar" title="TRMNL" version="0.4.2" min-app-version="0.6.0"
+<bar protocol-version="0" id="trmnl-bar" title="TRMNL" version="0.4.3" min-app-version="0.6.0"
   description="Connect to a TRMNL server or mirror an existing device" category="productivity" icon="lucide:monitor"
   homepage="https://github.com/miantiao-me/TRMNL.Bar" license="Apache-2.0" widget="true" notch="true"
   pause-on-battery="true" open-mode="window" window-style="frameless" material="solid" refresh="1h">
@@ -999,6 +999,7 @@ var english = {
 		copyFrame: "Copy current frame",
 		shareFrame: "Share current frame…"
 	},
+	widgetSetup: "Setup required",
 	status: {
 		connected: "Connected",
 		mirror: "Mirroring",
@@ -1060,6 +1061,7 @@ var simplifiedChinese = {
 		copyFrame: "复制当前画面",
 		shareFrame: "系统分享当前画面…"
 	},
+	widgetSetup: "请完成设置",
 	status: {
 		connected: "已连接",
 		mirror: "镜像中",
@@ -1140,14 +1142,20 @@ function disposeAppearance() {
 }
 function actions(device, labels, options) {
 	const server = {
+		id: "server",
+		icon: "ri:external-link-line",
 		label: labels.server,
 		onClick: () => device.openServer()
 	};
 	if (device.phase === "disconnecting") return [server];
 	if (device.disconnected) return [device.canConnect ? {
+		id: "connect",
+		icon: "ri:link",
 		label: labels.connect,
 		onClick: () => device.connect()
 	} : {
+		id: "retryDisconnect",
+		icon: "ri:link-unlink-m",
 		label: labels.retryDisconnect,
 		onClick: () => device.disconnect()
 	}, server];
@@ -1158,37 +1166,55 @@ function actions(device, labels, options) {
 	const hasFrame = Boolean(device.image);
 	const frameActions = [];
 	if (options.onToggleFullScreen) frameActions.push({
+		id: "fullscreen",
+		icon: options.isFullScreen ? "ri:fullscreen-exit-line" : "ri:fullscreen-line",
 		label: options.isFullScreen ? labels.exitFullScreen : labels.enterFullScreen,
 		onClick: options.onToggleFullScreen
 	});
 	if (hasFrame && options.onSaveFrame) frameActions.push({
+		id: "saveFrame",
+		icon: "ri:save-line",
 		label: labels.saveFrame,
 		onClick: options.onSaveFrame
 	});
 	if (hasFrame && options.onCopyFrame) frameActions.push({
+		id: "copyFrame",
+		icon: "ri:file-copy-line",
 		label: labels.copyFrame,
 		onClick: options.onCopyFrame
 	});
 	if (hasFrame && options.onShareFrame) frameActions.push({
+		id: "shareFrame",
+		icon: "ri:share-line",
 		label: labels.shareFrame,
 		onClick: options.onShareFrame
 	});
 	return [
 		{
+			id: "refresh",
+			icon: "ri:refresh-line",
 			label: labels.refresh,
 			onClick: () => device.refresh()
 		},
 		...frameActions.length ? [{ separator: true }, ...frameActions] : [],
 		...device.mode === "device" ? [{
-			label: labels.pair,
+			id: "pair",
+			icon: "ri:device-line",
+			danger: true,
+			label: labels.pair + "…",
 			onClick: () => requestConfirm("pair")
 		}] : [],
 		server,
 		{
-			label: labels.disconnect,
+			id: "disconnect",
+			icon: "ri:link-unlink-m",
+			danger: true,
+			label: labels.disconnect + "…",
 			onClick: () => requestConfirm("disconnect")
 		},
 		...device.canSendDiagnostic ? [{
+			id: "diagnose",
+			icon: "ri:bug-line",
 			label: labels.diagnose,
 			onClick: () => device.sendLog()
 		}] : []
@@ -1454,18 +1480,60 @@ function renderDevice(device, options = {}) {
 	const messages = messagesFor(language);
 	const message = statusMessage(device.status, messages);
 	const pairing = device.phase === "pairing" || device.lastFailure === "registration";
-	const details = [
-		message,
-		...pairing ? [messages.deviceId(device.id)] : [],
-		...pairing && device.friendlyId ? [messages.pairingCode(device.friendlyId)] : []
-	].filter(Boolean);
 	const menu = actions(device, messages.actions, options);
-	if (details.length) menu.push({ separator: true }, ...details.map((label) => ({
-		label,
+	const details = [];
+	if (message) details.push({
+		id: "status",
+		icon: "ri:information-line",
+		label: message
+	});
+	if (pairing) {
+		details.push({
+			id: "deviceId",
+			icon: "ri:cpu-line",
+			label: messages.deviceId(device.id)
+		});
+		if (device.friendlyId) details.push({
+			id: "pairingCode",
+			icon: "ri:key-line",
+			label: messages.pairingCode(device.friendlyId)
+		});
+	}
+	if (details.length) menu.push({ separator: true }, ...details.map((item) => ({
+		...item,
 		disabled: true
 	})));
 	const widget = (w) => {
-		if (!image) return { type: "Spacer" };
+		if (!image) {
+			const phase = device.phase;
+			return {
+				type: "Column",
+				props: {
+					gap: 8,
+					alignItems: "center"
+				},
+				children: [
+					{ type: "Spacer" },
+					{
+						type: "Text",
+						props: {
+							text: "TRMNL",
+							fontSize: 13,
+							fontWeight: 600
+						}
+					},
+					{
+						type: "Text",
+						props: {
+							text: phase === "pairing" || phase === "unconfigured" ? messages.widgetSetup : phase === "error" ? messages.errors.image : phase === "ready" ? messages.status.empty : messages.status[phase],
+							fontSize: 13,
+							maxLines: 2
+						}
+					},
+					{ type: "Spacer" }
+				]
+			};
+		}
 		const size = {
 			width: w,
 			height: Math.round(w * height / width)
@@ -1491,30 +1559,42 @@ function renderDevice(device, options = {}) {
 		$metrix.settings?.open({ section: "inputs" }).catch(() => {});
 	} : void 0);
 	const deskMode = isFullScreen ?? openMode === "fullscreen";
-	const fitWindow = deskMode || openMode === "window";
-	const basePanelChildren = image ? [fitWindow ? {
+	const { viewport } = options;
+	const usableHeight = viewport && viewport.height - (viewport.titleBar?.height ?? 0);
+	function fitContent(node) {
+		if (!usableHeight || usableHeight >= 400) return node;
+		return {
+			type: "Scroll",
+			props: "absolute" in node.props ? {
+				absolute: true,
+				fill: true
+			} : {
+				grow: 1,
+				minHeight: 0,
+				fillWidth: true
+			},
+			children: [{
+				...node,
+				props: {
+					...node.props,
+					absolute: false,
+					fill: false,
+					fillWidth: true,
+					minHeight: usableHeight
+				}
+			}]
+		};
+	}
+	const basePanelChildren = image ? [{
 		type: "Image",
 		props: {
 			src: image.src,
 			fit: "contain",
 			fill: true
 		}
-	} : {
-		type: "Image",
-		props: {
-			src: image.src,
-			width,
-			height,
-			fit: "contain",
-			absolute: true,
-			left: "50%",
-			top: "50%",
-			marginLeft: -width / 2,
-			marginTop: -height / 2
-		}
-	}] : [waitingPanel(device.phase === "error" ? messages.errors.image : message || messages.status.empty, messages.frameHint, messages.actions.settings, onOpenSettings)];
+	}] : [fitContent(waitingPanel(device.phase === "error" ? messages.errors.image : message || messages.status.empty, messages.frameHint, messages.actions.settings, onOpenSettings))];
 	const pendingAction = device.pendingAction;
-	const panelChildren = pendingAction ? [...basePanelChildren, confirmOverlay(pendingAction, device.mode, messages, () => device.cancelConfirm(), () => device.confirmPending())] : basePanelChildren;
+	const panelChildren = pendingAction ? [...basePanelChildren, fitContent(confirmOverlay(pendingAction, device.mode, messages, () => device.cancelConfirm(), () => device.confirmPending()))] : basePanelChildren;
 	const panelShortcuts = {};
 	if (pendingAction) panelShortcuts.Escape = () => device.cancelConfirm();
 	else if (deskMode && options.onToggleFullScreen) panelShortcuts.Escape = options.onToggleFullScreen;
@@ -1641,20 +1721,18 @@ function renderDevice(device, options = {}) {
 		panel: {
 			type: "Column",
 			props: {
-				preferredWidth: width,
-				preferredHeight: height,
+				preferredWidth: 900,
+				preferredHeight: 540,
 				fill: true,
-				safeArea: !fitWindow,
+				safeArea: true,
 				clip: true,
 				...!deskMode ? { dragWindow: true } : {},
 				...hasShortcuts ? {
 					focusable: true,
 					shortcuts: panelShortcuts
 				} : {},
-				...fitWindow && image ? {
-					background: "#ffffff",
-					padding: 0
-				} : {}
+				background: image ? "#ffffff" : prefersDark() ? "#191917" : "#f7f5f0",
+				padding: 0
 			},
 			children: panelChildren
 		},
@@ -1820,6 +1898,7 @@ var src_default = {
 			platform: $metrix.platform,
 			language,
 			openMode: env.openMode,
+			viewport: env.viewport,
 			isFullScreen,
 			onOpenPanel: $metrix.panel?.open ? () => {
 				$metrix.panel?.open?.().catch(() => {});

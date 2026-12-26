@@ -3,9 +3,9 @@ import { env, fixture, mirrorFixture, mirrorInputs } from "../testing/device.ts"
 import { renderDevice } from "./view.ts";
 
 describe("Native panel and menu bar", () => {
-  it("Keeps the 800 × 480 panel size from pairing to the first screen", async () => {
+  it("Keeps the 5:3 panel size from pairing to the first screen", async () => {
     const f = fixture();
-    const dimensions = { preferredWidth: 800, preferredHeight: 480 };
+    const dimensions = { preferredWidth: 900, preferredHeight: 540, safeArea: true };
     expect(renderDevice(f.device).panel.props).toMatchObject(dimensions);
 
     f.setSetup({ status: 202, friendly_id: "REGISTER", refresh_rate: 15 });
@@ -20,34 +20,59 @@ describe("Native panel and menu bar", () => {
     expect(chinese).toContain("请登记设备");
     expect(chinese).toContain("TRMNL 菜单");
     expect(waiting.panel.props).not.toHaveProperty("popoverMenuButton");
-    expect(waiting.widget).toEqual({
-      small: { type: "Spacer" },
-      medium: { type: "Spacer" },
-      large: { type: "Spacer" },
-    });
-    expect(waiting.tray.menu).toContainEqual({ label: "Register the device", disabled: true });
-    expect(waiting.tray.menu).toContainEqual({
-      label: "Device ID 02:11:22:33:44:55",
-      disabled: true,
-    });
-    expect(waiting.tray.menu).toContainEqual({ label: "Pairing code REGISTER", disabled: true });
+    for (const [language, status] of [
+      ["en", "Setup required"],
+      ["zh-Hans", "请完成设置"],
+    ]) {
+      const { widget } = renderDevice(f.device, { language });
+      for (const card of Object.values(widget)) {
+        const content = JSON.stringify(card);
+        expect(content).toContain(status);
+        expect(content).not.toMatch(/REGISTER|02:11:22:33:44:55|https?:|pairing|配对/i);
+      }
+    }
+    expect(waiting.tray.menu).toContainEqual(
+      expect.objectContaining({ label: "Register the device", disabled: true }),
+    );
+    expect(waiting.tray.menu).toContainEqual(
+      expect.objectContaining({
+        label: "Device ID 02:11:22:33:44:55",
+        disabled: true,
+      }),
+    );
+    expect(waiting.tray.menu).toContainEqual(
+      expect.objectContaining({ label: "Pairing code REGISTER", disabled: true }),
+    );
+
+    const ids = (language: string) =>
+      renderDevice(f.device, { language }).tray.menu.flatMap((item) => {
+        if ("separator" in item) return [];
+        expect(item.icon).toMatch(/^ri:.+/);
+        return [item.id];
+      });
+    expect(ids("en")).toEqual([
+      "refresh",
+      "pair",
+      "server",
+      "disconnect",
+      "status",
+      "deviceId",
+      "pairingCode",
+    ]);
+    expect(ids("zh-Hans")).toEqual(ids("en"));
 
     f.advance(15_000);
     f.setSetup({ status: 200, api_key: "paired-key" });
     await f.device.scheduled(env("interval"));
     const ready = renderDevice(f.device);
     expect(ready.panel.props).toMatchObject(dimensions);
-    const window = renderDevice(f.device, { openMode: "window" }).panel;
-    expect(window.children).toMatchObject([
-      { type: "Image", props: { fit: "contain", fill: true } },
-    ]);
-    expect(window.children[0]?.props).not.toHaveProperty("width");
-    expect(ready.panel.children).toMatchObject([
-      {
-        type: "Image",
-        props: { src: f.device.image?.src, width: 800, height: 480, fit: "contain" },
-      },
-    ]);
+    for (const openMode of ["window", "fullscreen", "flyout", "dialog"] as const) {
+      const panel = renderDevice(f.device, { openMode }).panel;
+      expect(panel.props).toMatchObject(dimensions);
+      expect(panel.children).toEqual([
+        { type: "Image", props: { src: f.device.image?.src, fit: "contain", fill: true } },
+      ]);
+    }
     expect(ready.tray).toMatchObject({ icon: "lucide:monitor", iconTemplate: true });
     const screen = (width: number, height: number) => ({
       type: "Box",
@@ -63,6 +88,51 @@ describe("Native panel and menu bar", () => {
       small: screen(250, 150),
       medium: screen(150, 90),
       large: screen(300, 180),
+    });
+  });
+
+  it("shows only public localized status in all widget families before the first frame", async () => {
+    const f = fixture();
+    for (const [language, text] of [
+      ["en", "Connecting…"],
+      ["zh-Hans", "正在连接…"],
+    ]) {
+      for (const card of Object.values(renderDevice(f.device, { language }).widget)) {
+        expect(JSON.stringify(card)).toContain(text);
+      }
+    }
+    f.setDisplay({
+      status: 0,
+      filename: "cdn",
+      image_url: "https://cdn.example/page.png?token=private",
+      refresh_rate: 60,
+    });
+    await f.device.scheduled(env("initial"));
+    expect(f.device.lastFailure).toBe("image-origin");
+    for (const card of Object.values(renderDevice(f.device).widget)) {
+      expect(JSON.stringify(card)).toContain("Unable to load screen");
+      expect(JSON.stringify(card)).not.toMatch(/cdn.example|private|https?:/);
+    }
+    f.device.disconnect();
+    await f.device.scheduled(env("interval"));
+    for (const card of Object.values(renderDevice(f.device).widget)) {
+      expect(JSON.stringify(card)).toContain("Disconnected");
+    }
+  });
+
+  it("keeps setup and confirmation scrollable below the immersive title bar", () => {
+    const { device } = fixture();
+    const viewport = { width: 560, height: 300, titleBar: { height: 36 } };
+    const render = () => renderDevice(device, { openMode: "window", viewport }).panel;
+    expect(render().children[0]).toMatchObject({
+      type: "Scroll",
+      props: { grow: 1, minHeight: 0 },
+      children: [{ props: { minHeight: 264 } }],
+    });
+    device.requestConfirm("disconnect");
+    expect(render().children.at(-1)).toMatchObject({
+      type: "Scroll",
+      children: [{ props: { key: "confirm-disconnect", minHeight: 264 } }],
     });
   });
 
@@ -102,7 +172,7 @@ describe("Native panel and menu bar", () => {
     expect(tray.menu.flatMap((item) => ("label" in item ? [item.label] : []))).toEqual([
       "Refresh",
       "Open TRMNL server",
-      "Disconnect",
+      "Disconnect…",
     ]);
     expect(JSON.stringify({ panel, tray })).not.toContain("mirror-device-key");
   });
@@ -118,10 +188,14 @@ describe("Native panel and menu bar", () => {
     expect(failed.panel).toEqual(ready.panel);
     expect(failed.widget).toEqual(ready.widget);
     expect(failed.tray).not.toHaveProperty("tooltip");
-    expect(failed.tray.menu).toContainEqual({ label: "Unable to load screen", disabled: true });
-    expect(failed.tray.menu).toContainEqual({
-      label: "Send diagnostics",
-      onClick: expect.any(Function),
-    });
+    expect(failed.tray.menu).toContainEqual(
+      expect.objectContaining({ label: "Unable to load screen", disabled: true }),
+    );
+    expect(failed.tray.menu).toContainEqual(
+      expect.objectContaining({
+        label: "Send diagnostics",
+        onClick: expect.any(Function),
+      }),
+    );
   });
 });

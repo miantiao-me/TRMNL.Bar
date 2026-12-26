@@ -203,6 +203,7 @@ export default {
       platform: $metrix.platform,
       language,
       openMode: env.openMode,
+      viewport: env.viewport,
       isFullScreen,
       onOpenPanel: $metrix.panel?.open
         ? () => {

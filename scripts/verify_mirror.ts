@@ -62,7 +62,7 @@ async function verifyMirror(
     await waitForText(app, native.identifier, "No screen yet");
     assert.equal(imageSource(await api.snapshot(native.identifier)), first);
     errors.push(await captureDevice(native, app, window, "mirror-empty-retained", first));
-    await pressTray(app, "Disconnect");
+    await pressTray(app, "Disconnect…");
     await waitForText(app, native.identifier, "Disconnected");
     assert.equal(imageSource(await api.snapshot(native.identifier)), undefined);
     const { inputs } = await api.call<{ inputs: { name: string; is_set: boolean }[] }>(

@@ -136,10 +136,12 @@ describe("Theme round-trip, frameless waiting panel and fullscreen Escape", () =
     expect(openSettings).toHaveBeenCalledWith({ section: "inputs" });
 
     // Tray refresh item is localized in Simplified Chinese.
-    expect(waiting.tray.menu).toContainEqual({
-      label: "刷新画面",
-      onClick: expect.any(Function),
-    });
+    expect(waiting.tray.menu).toContainEqual(
+      expect.objectContaining({
+        label: "刷新画面",
+        onClick: expect.any(Function),
+      }),
+    );
 
     await dashboard.event("lifecycle", { type: "stop" });
     expect(media.listeners.size).toBe(0);
@@ -168,7 +170,7 @@ describe("Destructive action confirmation and lifecycle cancellation", () => {
 
     const first = renderDevice(f.device, { onOpenPanel: openPanel });
     const disconnectItem = first.tray.menu.find(
-      (item) => "label" in item && item.label === "Disconnect",
+      (item) => "label" in item && item.label === "Disconnect…",
     );
     expect(disconnectItem && "onClick" in disconnectItem).toBe(true);
     if (!disconnectItem || !("onClick" in disconnectItem)) throw new Error("Missing Disconnect");
@@ -208,7 +210,7 @@ describe("Destructive action confirmation and lifecycle cancellation", () => {
     await dev.device.scheduled(env("initial"));
     const devView = renderDevice(dev.device, { onOpenPanel: openPanel });
     const pairItem = devView.tray.menu.find(
-      (item) => "label" in item && item.label === "Pair again",
+      (item) => "label" in item && item.label === "Pair again…",
     );
     expect(pairItem && "onClick" in pairItem).toBe(true);
     if (!pairItem || !("onClick" in pairItem)) throw new Error("Missing Pair again");
@@ -296,21 +298,27 @@ describe("Storage and locale fault tolerance + UI/manifest contracts", () => {
 
     const { default: dashboard } = await import("./index.ts");
     await dashboard.event("lifecycle", { type: "start" });
-    expect(dashboard.render(env()).tray.menu).toContainEqual({
-      label: "Refresh",
-      onClick: expect.any(Function),
-    });
+    expect(dashboard.render(env()).tray.menu).toContainEqual(
+      expect.objectContaining({
+        label: "Refresh",
+        onClick: expect.any(Function),
+      }),
+    );
 
     const zhUnderscore = renderDevice(f.device, { language: "zh_Hans_CN" });
-    expect(zhUnderscore.tray.menu).toContainEqual({
-      label: "刷新画面",
-      onClick: expect.any(Function),
-    });
+    expect(zhUnderscore.tray.menu).toContainEqual(
+      expect.objectContaining({
+        label: "刷新画面",
+        onClick: expect.any(Function),
+      }),
+    );
     const zhTrad = renderDevice(f.device, { language: "zh_TW" });
-    expect(zhTrad.tray.menu).toContainEqual({
-      label: "Refresh",
-      onClick: expect.any(Function),
-    });
+    expect(zhTrad.tray.menu).toContainEqual(
+      expect.objectContaining({
+        label: "Refresh",
+        onClick: expect.any(Function),
+      }),
+    );
   });
 
   it("satisfies UI contracts and manifest metadata requirements", async () => {
@@ -336,7 +344,7 @@ describe("Storage and locale fault tolerance + UI/manifest contracts", () => {
       fileURLToPath(new URL("../build/TRMNL.bar.xml", import.meta.url)),
       "utf8",
     );
-    expect(xml).toContain('version="0.4.2"');
+    expect(xml).toContain('version="0.4.3"');
     expect(xml).toContain('min-app-version="0.6.0"');
     expect(xml).toContain("<docs>");
     expect(xml).toContain('<locale lang="zh-Hans"><![CDATA[');

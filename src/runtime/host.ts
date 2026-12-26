@@ -4,6 +4,7 @@ export type { ManagedImage } from "../storage/state.ts";
 export interface Env {
   reason: string;
   inputs: Record<string, unknown>;
+  viewport?: { width: number; height: number; titleBar?: { height: number } };
   openMode?: "flyout" | "dialog" | "window" | "fullscreen";
 }
 

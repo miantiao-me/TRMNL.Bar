@@ -282,8 +282,8 @@ export const cases = [
   [
     "pairing-menu-details",
     "ui/view.ts",
-    "...(pairing && device.friendlyId ? [messages.pairingCode(device.friendlyId)] : []),",
-    "",
-    "Keeps the 800 × 480 panel size from pairing to the first screen",
+    "if (device.friendlyId) {",
+    "if (false && device.friendlyId) {",
+    "Keeps the 5:3 panel size from pairing to the first screen",
   ],
 ] as const;

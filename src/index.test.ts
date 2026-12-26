@@ -23,29 +23,41 @@ describe("Dashboard language", () => {
     const { dashboard, system } = await worker(locale);
     await dashboard.event("lifecycle", { type: "start" });
     const view = dashboard.render(env());
-    expect(view.tray.menu).toContainEqual({ label: "Connecting…", disabled: true });
-    expect(view.tray.menu).toContainEqual({
-      label: "Open TRMNL server",
-      onClick: expect.any(Function),
-    });
+    expect(view.tray.menu).toContainEqual(
+      expect.objectContaining({ label: "Connecting…", disabled: true }),
+    );
+    expect(view.tray.menu).toContainEqual(
+      expect.objectContaining({
+        label: "Open TRMNL server",
+        onClick: expect.any(Function),
+      }),
+    );
     expect(system).toHaveBeenCalledTimes(locale === undefined ? 0 : 1);
   });
 
   it("Uses the host Simplified Chinese locale at startup and keeps it on manual refresh", async () => {
     const { dashboard, system } = await worker("zh-CN");
-    expect(dashboard.render(env()).tray.menu).toContainEqual({
-      label: "Connecting…",
-      disabled: true,
-    });
+    expect(dashboard.render(env()).tray.menu).toContainEqual(
+      expect.objectContaining({
+        label: "Connecting…",
+        disabled: true,
+      }),
+    );
     await dashboard.event("lifecycle", { type: "start" });
     const { tray } = dashboard.render(env());
-    expect(tray.menu).toContainEqual({ label: "正在连接…", disabled: true });
-    expect(tray.menu).toContainEqual({ label: "重新配对", onClick: expect.any(Function) });
+    expect(tray.menu).toContainEqual(
+      expect.objectContaining({ label: "正在连接…", disabled: true }),
+    );
+    expect(tray.menu).toContainEqual(
+      expect.objectContaining({ label: "重新配对…", onClick: expect.any(Function) }),
+    );
     await dashboard.scheduled(env("manual"));
-    expect(dashboard.render(env()).tray.menu).toContainEqual({
-      label: "打开服务端",
-      onClick: expect.any(Function),
-    });
+    expect(dashboard.render(env()).tray.menu).toContainEqual(
+      expect.objectContaining({
+        label: "打开服务端",
+        onClick: expect.any(Function),
+      }),
+    );
     expect(system).toHaveBeenCalledExactlyOnceWith("app.locale");
   });
 });

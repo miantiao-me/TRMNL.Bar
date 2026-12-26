@@ -1,10 +1,12 @@
 import { dashboardIcon, screen } from "../config.ts";
 import type { ConfirmAction, Device } from "../device/controller.ts";
+import type { Env } from "../runtime/host.ts";
 import { messagesFor, statusMessage, type Messages } from "./messages.ts";
 
+type MenuEntry = { id: string; icon: string; label: string };
 type MenuItem =
-  | { label: string; onClick: () => void | Promise<void> }
-  | { label: string; disabled: true }
+  | (MenuEntry & { danger?: boolean; onClick: () => void | Promise<void> })
+  | (MenuEntry & { disabled: true })
   | { separator: true };
 
 interface MediaQueryLike {
@@ -44,7 +46,8 @@ export interface RenderDeviceOptions {
   trayIcon?: unknown;
   platform?: string;
   language?: string;
-  openMode?: "flyout" | "dialog" | "window" | "fullscreen";
+  openMode?: Env["openMode"];
+  viewport?: Env["viewport"];
   isFullScreen?: boolean;
   onOpenPanel?: () => void;
   onOpenSettings?: () => void;
@@ -59,13 +62,23 @@ function actions(
   labels: Messages["actions"],
   options: RenderDeviceOptions,
 ): MenuItem[] {
-  const server = { label: labels.server, onClick: () => device.openServer() };
+  const server = {
+    id: "server",
+    icon: "ri:external-link-line",
+    label: labels.server,
+    onClick: () => device.openServer(),
+  };
   if (device.phase === "disconnecting") return [server];
   if (device.disconnected) {
     return [
       device.canConnect
-        ? { label: labels.connect, onClick: () => device.connect() }
-        : { label: labels.retryDisconnect, onClick: () => device.disconnect() },
+        ? { id: "connect", icon: "ri:link", label: labels.connect, onClick: () => device.connect() }
+        : {
+            id: "retryDisconnect",
+            icon: "ri:link-unlink-m",
+            label: labels.retryDisconnect,
+            onClick: () => device.disconnect(),
+          },
       server,
     ];
   }
@@ -77,29 +90,72 @@ function actions(
   const frameActions: MenuItem[] = [];
   if (options.onToggleFullScreen) {
     frameActions.push({
+      id: "fullscreen",
+      icon: options.isFullScreen ? "ri:fullscreen-exit-line" : "ri:fullscreen-line",
       label: options.isFullScreen ? labels.exitFullScreen : labels.enterFullScreen,
       onClick: options.onToggleFullScreen,
     });
   }
   if (hasFrame && options.onSaveFrame) {
-    frameActions.push({ label: labels.saveFrame, onClick: options.onSaveFrame });
+    frameActions.push({
+      id: "saveFrame",
+      icon: "ri:save-line",
+      label: labels.saveFrame,
+      onClick: options.onSaveFrame,
+    });
   }
   if (hasFrame && options.onCopyFrame) {
-    frameActions.push({ label: labels.copyFrame, onClick: options.onCopyFrame });
+    frameActions.push({
+      id: "copyFrame",
+      icon: "ri:file-copy-line",
+      label: labels.copyFrame,
+      onClick: options.onCopyFrame,
+    });
   }
   if (hasFrame && options.onShareFrame) {
-    frameActions.push({ label: labels.shareFrame, onClick: options.onShareFrame });
+    frameActions.push({
+      id: "shareFrame",
+      icon: "ri:share-line",
+      label: labels.shareFrame,
+      onClick: options.onShareFrame,
+    });
   }
   return [
-    { label: labels.refresh, onClick: () => device.refresh() },
+    {
+      id: "refresh",
+      icon: "ri:refresh-line",
+      label: labels.refresh,
+      onClick: () => device.refresh(),
+    },
     ...(frameActions.length ? [{ separator: true as const }, ...frameActions] : []),
     ...(device.mode === "device"
-      ? [{ label: labels.pair, onClick: () => requestConfirm("pair") }]
+      ? [
+          {
+            id: "pair",
+            icon: "ri:device-line",
+            danger: true,
+            label: labels.pair + "…",
+            onClick: () => requestConfirm("pair"),
+          },
+        ]
       : []),
     server,
-    { label: labels.disconnect, onClick: () => requestConfirm("disconnect") },
+    {
+      id: "disconnect",
+      icon: "ri:link-unlink-m",
+      danger: true,
+      label: labels.disconnect + "…",
+      onClick: () => requestConfirm("disconnect"),
+    },
     ...(device.canSendDiagnostic
-      ? [{ label: labels.diagnose, onClick: () => device.sendLog() }]
+      ? [
+          {
+            id: "diagnose",
+            icon: "ri:bug-line",
+            label: labels.diagnose,
+            onClick: () => device.sendLog(),
+          },
+        ]
       : []),
   ];
 }
@@ -369,19 +425,50 @@ export function renderDevice(device: Device, options: RenderDeviceOptions = {}) 
   const messages = messagesFor(language);
   const message = statusMessage(device.status, messages);
   const pairing = device.phase === "pairing" || device.lastFailure === "registration";
-  const details = [
-    message,
-    ...(pairing ? [messages.deviceId(device.id)] : []),
-    ...(pairing && device.friendlyId ? [messages.pairingCode(device.friendlyId)] : []),
-  ].filter(Boolean);
   const menu = actions(device, messages.actions, options);
+  const details: MenuEntry[] = [];
+  if (message) details.push({ id: "status", icon: "ri:information-line", label: message });
+  if (pairing) {
+    details.push({ id: "deviceId", icon: "ri:cpu-line", label: messages.deviceId(device.id) });
+    if (device.friendlyId) {
+      details.push({
+        id: "pairingCode",
+        icon: "ri:key-line",
+        label: messages.pairingCode(device.friendlyId),
+      });
+    }
+  }
   if (details.length) {
-    menu.push({ separator: true }, ...details.map((label) => ({ label, disabled: true as const })));
+    menu.push(
+      { separator: true },
+      ...details.map((item) => ({ ...item, disabled: true as const })),
+    );
   }
 
   // Widget images in 0.4.7 accept explicit dimensions only. Windows swaps the two compact families.
   const widget = (w: number) => {
-    if (!image) return { type: "Spacer" };
+    if (!image) {
+      // Tray status can include a server origin or diagnostic details.
+      const phase = device.phase;
+      const text =
+        phase === "pairing" || phase === "unconfigured"
+          ? messages.widgetSetup
+          : phase === "error"
+            ? messages.errors.image
+            : phase === "ready"
+              ? messages.status.empty
+              : messages.status[phase];
+      return {
+        type: "Column",
+        props: { gap: 8, alignItems: "center" },
+        children: [
+          { type: "Spacer" },
+          { type: "Text", props: { text: "TRMNL", fontSize: 13, fontWeight: 600 } },
+          { type: "Text", props: { text, fontSize: 13, maxLines: 2 } },
+          { type: "Spacer" },
+        ],
+      };
+    }
     const size = { width: w, height: Math.round((w * height) / width) };
     return {
       type: "Box",
@@ -400,39 +487,40 @@ export function renderDevice(device: Device, options: RenderDeviceOptions = {}) 
       : undefined);
 
   const deskMode = isFullScreen ?? openMode === "fullscreen";
-  const fitWindow = deskMode || openMode === "window";
+  const { viewport } = options;
+  const usableHeight = viewport && viewport.height - (viewport.titleBar?.height ?? 0);
+  function fitContent(node: ReturnType<typeof waitingPanel> | ReturnType<typeof confirmOverlay>) {
+    if (!usableHeight || usableHeight >= 400) return node;
+    return {
+      type: "Scroll",
+      props:
+        "absolute" in node.props
+          ? { absolute: true, fill: true }
+          : { grow: 1, minHeight: 0, fillWidth: true },
+      children: [
+        {
+          ...node,
+          props: {
+            ...node.props,
+            absolute: false,
+            fill: false,
+            fillWidth: true,
+            minHeight: usableHeight,
+          },
+        },
+      ],
+    };
+  }
   const basePanelChildren = image
-    ? [
-        fitWindow
-          ? {
-              type: "Image",
-              props: {
-                src: image.src,
-                fit: "contain",
-                fill: true,
-              },
-            }
-          : {
-              type: "Image",
-              props: {
-                src: image.src,
-                width,
-                height,
-                fit: "contain",
-                absolute: true,
-                left: "50%",
-                top: "50%",
-                marginLeft: -width / 2,
-                marginTop: -height / 2,
-              },
-            },
-      ]
+    ? [{ type: "Image", props: { src: image.src, fit: "contain", fill: true } }]
     : [
-        waitingPanel(
-          device.phase === "error" ? messages.errors.image : message || messages.status.empty,
-          messages.frameHint,
-          messages.actions.settings,
-          onOpenSettings,
+        fitContent(
+          waitingPanel(
+            device.phase === "error" ? messages.errors.image : message || messages.status.empty,
+            messages.frameHint,
+            messages.actions.settings,
+            onOpenSettings,
+          ),
         ),
       ];
 
@@ -440,12 +528,14 @@ export function renderDevice(device: Device, options: RenderDeviceOptions = {}) 
   const panelChildren = pendingAction
     ? [
         ...basePanelChildren,
-        confirmOverlay(
-          pendingAction,
-          device.mode,
-          messages,
-          () => device.cancelConfirm(),
-          () => device.confirmPending(),
+        fitContent(
+          confirmOverlay(
+            pendingAction,
+            device.mode,
+            messages,
+            () => device.cancelConfirm(),
+            () => device.confirmPending(),
+          ),
         ),
       ]
     : basePanelChildren;
@@ -590,14 +680,15 @@ export function renderDevice(device: Device, options: RenderDeviceOptions = {}) 
     panel: {
       type: "Column",
       props: {
-        preferredWidth: width,
-        preferredHeight: height,
+        preferredWidth: 900,
+        preferredHeight: 540,
         fill: true,
-        safeArea: !fitWindow,
+        safeArea: true,
         clip: true,
         ...(!deskMode ? { dragWindow: true } : {}),
         ...(hasShortcuts ? { focusable: true, shortcuts: panelShortcuts } : {}),
-        ...(fitWindow && image ? { background: "#ffffff", padding: 0 } : {}),
+        background: image ? "#ffffff" : prefersDark() ? "#191917" : "#f7f5f0",
+        padding: 0,
       },
       children: panelChildren,
     },
